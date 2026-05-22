@@ -439,3 +439,51 @@ Approve the revised confirm-before behavior for this artifact.
 - All meaningful changes require team consensus
 - Document architectural decisions here
 - Keep history focused on work, decisions focused on direction
+---
+date: "2026-05-22T15:21:35.689-07:00"
+by: "Link"
+category: "documentation"
+status: "completed"
+artifact: "README.md"
+---
+
+# Added comprehensive README for developer onboarding
+
+## Decision
+
+Created `README.md` at the repo root documenting:
+1. Project purpose and value proposition (hard block + confirm interstitials)
+2. Quick-start instructions (install deps, check, load unpacked)
+3. Development workflow (dev server, build, test)
+4. Full repo structure with entry point descriptions
+5. Architecture overview (navigation flow, storage, hostname matching)
+6. Troubleshooting guide
+
+## Why
+
+New contributors and external reviewers need a single source of truth for:
+- What blockr does and why
+- How to get from a fresh clone to a loaded extension in Edge
+- Where to find specific extension features (service worker, pages, storage)
+- How the navigation interception and confirmation flow works
+
+The README is accurate to the current codebase (Slice 1 foundation + confirmed build output).
+
+## Scope
+
+- Documented entry points: service worker, popup, options, blocked/confirm interstitials
+- Documented storage targets: `chrome.storage.sync` (rules), `chrome.storage.local` (suspension), `chrome.storage.session` (bypasses)
+- Documented build commands verified against `package.json`
+- Documented minimal Chrome version (114) and Node.js prereq (18+)
+
+Not included:
+- Slice 2 features (suspension UI, edit rules, dark mode) — deferred per `.squad/decisions.md`
+- Test commands (no test runner shipped in Slice 1)
+- Contribution workflow details (defer to squad conventions doc)
+
+## Verification
+
+- Ran `npm run check` successfully (typecheck + vite build)
+- Verified all command examples against package.json
+- Verified manifest version and permissions
+- Verified directory structure matches current state
