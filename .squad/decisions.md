@@ -1,0 +1,364 @@
+# Squad Decisions
+
+## Active Decisions
+
+---
+
+### 2026-05-22T12:16:03.885-07:00: Slice 1 Scope
+
+**By:** Morpheus
+
+**What:** Slice 1 is "Foundation + Hard Block + Confirm-Before-Visit."
+
+**Slice 1 Deliverables:**
+
+| # | Owner | Deliverable |
+|---|-------|-------------|
+| 1 | Link | `git init` + project scaffold: `package.json`, `tsconfig.json`, `vite.config.ts`, `manifest.json` (MV3), directory structure |
+| 2 | Link | Service worker skeleton: `webNavigation.onBeforeNavigate` listener, suspension check, rule lookup call, redirect logic |
+| 3 | Cypher | TypeScript types: `BlockRule`, `RuleType` (`hard` \| `confirm`), `StorageSchema`, `SuspensionState` |
+| 4 | Cypher | Storage module: `getRules()`, `saveRule()`, `deleteRule()`, `isSuspended()` — all backed by `chrome.storage` |
+| 5 | Cypher | URL normalization: strip protocol/www/trailing-slash before matching |
+| 6 | Trinity | `blocked.html` — hard block interstitial (Go Back + Manage Rules buttons) |
+| 7 | Trinity | `confirm.html` — confirm-before-visit interstitial (Go Back + Proceed Anyway buttons) |
+| 8 | Trinity | `options.html` — minimal options page: rule list (read + delete) + add-rule form |
+| 9 | Switch | Test playbook: pass/fail criteria for hard block, confirm-before, rules persistence, graceful corrupt-storage handling |
+
+**Slice 1 acceptance criteria (the extension passes when):**
+1. Load unpacked in Edge — no console errors on startup
+2. Add `reddit.com` as Hard Block in options page → navigate to reddit.com → see blocked.html
+3. Add `nytimes.com` as Confirm Before → navigate to nytimes.com → see confirm.html → click "Proceed" → site loads
+4. Confirm "Go Back" on confirm.html returns to previous page (or new tab if no history)
+5. Restart browser → rules still present
+6. Corrupt `chrome.storage.sync` (inject bad JSON via DevTools) → extension does not crash; shows zero rules
+
+**Deferred to Slice 2:**
+- Temporary suspension mode (confirmed by Switch — not blocking core value prop)
+- Edit-in-place for existing rules (delete + re-add is acceptable for MVP)
+- "Don't ask again today" session flag on confirm-before
+- Dark mode
+- Rule priority / conflict resolution
+
+**Answers to Switch's open questions:**
+- **Cancel destination:** `history.back()` on the confirm/blocked page. If `history.length <= 1` (no prior page), open `chrome://newtab` instead.
+- **Hard-block page:** Internal extension page — `blocked.html` served from the extension package. No content script injection needed.
+- **Rule management UI:** Yes, options page is in Slice 1. Users must be able to add rules to test the extension. Keep it minimal: list + add form. Edit deferred.
+
+**Answers to Trinity's open questions:**
+- **Suspension duration:** Hardcoded 1 hour for Slice 2. No configurability in MVP.
+- **Confirm-before retention ("don't ask today"):** Deferred to Slice 2.
+- **Edit rules:** Deferred to Slice 2 (delete + re-add sufficient for MVP).
+- **Dark mode:** Deferred. Ship light-mode only in Slice 1.
+
+**Why this scope:**
+Switch is right — hard-block + confirm together prove the core value proposition. Suspension is insurance, not necessity. We ship something you can actually test and trust before layering on UX polish.
+
+---
+
+### 2026-05-22T12:16:03.885-07:00: Extension Stack & Architecture
+
+**By:** Morpheus
+
+**What:**
+- **Language:** TypeScript
+- **Bundler:** Vite with `@crxjs/vite-plugin`
+- **Manifest Version:** MV3 (non-negotiable — Edge is aligned with Chrome's MV3 timeline)
+- **Background:** Service Worker (MV3 requires this; no persistent background page)
+- **UI framework:** None — vanilla TypeScript + HTML/CSS for all surfaces (popup, options, blocked page)
+- **Storage:** `chrome.storage.sync` for rules (cross-device); `chrome.storage.local` for suspension state (per-device, timestamp-based)
+- **Navigation interception:** `chrome.webNavigation.onBeforeNavigate` → redirect to internal extension page (`blocked.html` or `confirm.html?url=...`)
+- **No** `declarativeNetRequest` for MVP — DNR is for static filters; we need dynamic per-rule redirect behavior
+
+**Why:**
+- TypeScript gives us typed chrome extension APIs (`@types/chrome`) and a typed storage schema — critical for Cypher's rule matching and Link's service worker wiring.
+- Vite + `@crxjs/vite-plugin` handles MV3 manifest parsing, HMR in dev, and multi-entry HTML bundling. Minimal config overhead.
+- No UI framework keeps the bundle small and the extension auditable. These screens are simple enough that React/Vue would add noise without value.
+- `webNavigation` interception over DNR: DNR cannot dynamically redirect to a confirmation page. We need to read storage, evaluate rule type, and route to the right screen. A service worker listener is the only approach that supports this.
+- `chrome.storage.sync` for rules means rules survive browser reinstall and roam to other devices — correct default for a productivity tool.
+- `chrome.storage.local` for suspension: suspension is intentionally per-device and ephemeral. Sync would cause cross-device suspension, which is wrong.
+
+**Constraints for team:**
+- Service worker has no DOM access. All UI rendering happens in the injected pages (blocked.html, confirm.html), not the service worker.
+- Service worker can be terminated between events. Do not hold state in memory; always read from storage.
+- `chrome.webNavigation` requires the `"webNavigation"` permission in manifest — Link must include this.
+- `chrome.storage.sync` has per-item size limits (8KB) and a total quota (100KB). Keep rule objects lean. Cypher must design the schema with this in mind.
+
+---
+
+### 2026-05-22T12:16:03.885-07:00: MVP Quality Gates & Slicing Strategy
+
+**From:** Switch
+
+**Category:** test-strategy
+
+**Status:** awaiting-team-input
+
+**The Question:** What behaviors MUST Slice 1 deliver, and what can we defer? What happens if we ship without proving all three rule types (confirm, hard-block, suspend)?
+
+**The Stakes:**
+- **If we defer hard-block:** Confirm alone doesn't prove the extension can actually stop users. Users won't trust a "soft" block.
+- **If we defer suspend:** We lose the "I'm feeling wild" escape hatch. Some users will disable the extension rather than wait 15min. Not fatal.
+- **If we defer both:** Confirm-only is a valid MVP, but it's the least dramatic behavior. Shippable but boring.
+
+**Recommendation: Two-Behavior Slice**
+
+Ship Slice 1 with: Hard-block + Confirm
+- **Reason:** These two prove the core value proposition: the extension can block sites and let users override on a case-by-case basis.
+- **Suspend:** Push to Slice 2. It's insurance, not necessity.
+- **Risk:** Users will ask "Where's the temp bypass?" We document that as future work.
+
+**Edge Cases That Must Work in Slice 1:**
+
+1. **Navigation Interception:** Rules apply to ALL entry points (omnibox, context menu, new tab, link click).
+   - **Why:** If users find a bypass path, they'll use it and the extension becomes useless.
+
+2. **Confirm Modal is Unambiguous:** Modal must appear fast, block page load, and have clear "Visit" / "Cancel" buttons.
+   - **Why:** If users accidentally click the button or the page starts loading, they'll distrust the extension.
+
+3. **Hard-Block is Un-Bypassable:** No reload, back/forward, or re-entry can bypass the block page.
+   - **Why:** Hard-block is a commitment. If users learn they can reload and proceed, it's useless.
+
+4. **Rules Persist Across Restart:** Add a rule, restart the browser, rule is still there.
+   - **Why:** If rules vanish, users think the extension is broken and uninstall.
+
+5. **No Crashes on Bad Data:** If storage is corrupted, the extension should fail gracefully (no crash).
+   - **Why:** Corrupt state is inevitable. The extension must survive it.
+
+**Test Plan Hook:** I'm writing a separate test playbook with explicit pass/fail criteria.
+
+---
+
+### 2026-05-22T12:16:03.885-07:00: MVP Flow Design: First Build Slice
+
+**By:** Trinity
+
+**Status:** proposal
+
+**What:** Three surfaces and four primary flows to ship a functional extension.
+
+**Surface 1: Extension Popup (Icon Click)**
+
+**Purpose:** Quick view and controls from browser toolbar.
+
+**When shown:** Always available in toolbar.
+
+**State A: Rules Active (Normal)**
+```
+┌─────────────────────┐
+│ 🚫 blockr           │
+├─────────────────────┤
+│ Rules Active        │
+│                     │
+│ Blocked: 3 sites    │
+│ Watch: 2 sites      │
+├─────────────────────┤
+│ [+] Add Rule        │
+│ ⏸ Suspend (1 hr)    │
+│ ⚙ Settings          │
+└─────────────────────┘
+```
+
+**Interaction:** 
+- `[+] Add Rule` → dismisses popup, opens settings panel focused on rule form
+- `⏸ Suspend` → shows confirmation inline
+- `⚙ Settings` → dismisses popup, opens options page
+
+**State B: During Suspension**
+```
+┌─────────────────────┐
+│ 🟡 blockr (paused)   │
+├─────────────────────┤
+│ Suspended           │
+│ 59 min remaining    │
+├─────────────────────┤
+│ [Resume Now]        │
+└─────────────────────┘
+```
+
+**Surface 2: Options Page (Settings Tab)**
+
+**Purpose:** Configure rules, view history, manage extension behavior.
+
+**Entry Points:**
+- Click `⚙ Settings` in popup
+- Manage Extensions → Options
+
+**Persistent UI Elements:**
+
+**Rule List Panel**
+- Searchable list of all rules (hard blocks + confirm-before rules)
+- Each rule shows: site, rule type, created date, action buttons (edit, duplicate, delete)
+- Empty state: "No rules yet. Add your first rule."
+
+**Rule Add/Edit Panel**  
+- Form with fields:
+   - Site URL (required, validation)
+   - Rule Type: "Hard Block" | "Confirm Before Visit"
+   - Tags/Category (optional, for future organization)
+   - Priority (for conflicts, future)
+- Buttons: Save | Cancel
+- On save → clears form, adds to list, shows success toast
+
+**Suspension Controls**
+- "Currently Active" status badge
+- Button: "Suspend all rules"
+- If suspended: shows timer + "Resume" button
+
+**Surface 3: Blocked-Site Overlay**
+
+**Purpose:** Notify user of blocked site and allow confirm or escalate.
+
+**When shown:** When user navigates to hard-blocked or confirm-before site.
+
+**Hard Block**
+```
+┌──────────────────────────┐
+│    🚫 ACCESS DENIED      │
+├──────────────────────────┤
+│ site.com is blocked      │
+│                          │
+│ Rule: Hard Block         │
+│ Added: 3 weeks ago       │
+├──────────────────────────┤
+│ [Go Back] [Manage Rules] │
+└──────────────────────────┘
+```
+
+**Confirm Before Visit (First Time)**
+```
+┌──────────────────────────┐
+│     ⚠ CONFIRM VISIT     │
+├──────────────────────────┤
+│ You're about to visit:   │
+│ site.com                 │
+│                          │
+│ Rule: Confirm Before     │
+│ (set by you on date)     │
+│                          │
+│ [Go Back] [Proceed Anyway]
+│                          │
+│ □ Don't ask again today  │
+└──────────────────────────┘
+```
+
+**Interaction:**
+- Hard block: `[Go Back]` closes overlay, `[Manage Rules]` opens options page
+- Confirm: `[Proceed Anyway]` allows visit (for this session), optional checkbox to suppress for remainder of day
+- Both: ESC key defaults to blocking (safe path is default)
+
+**Primary Flows:**
+
+**Flow 1: Add a New Rule**
+1. User clicks `[+] Add Rule` in popup → popup closes
+2. Options page opens with rule form focused
+3. User enters site URL (e.g., `reddit.com`)
+4. User selects rule type (Hard Block | Confirm Before)
+5. User clicks `[Save]`
+6. Form clears, rule appears in list with success toast
+
+**Flow 2: Encounter a Confirm-Before Site (First Visit)**
+1. User clicks link to `confirm-site.com` → navigation to confirm interstitial
+2. Interstitial shows: site name, rule info, two buttons
+3. User reads warning → clicks `[Proceed Anyway]`
+4. Site loads normally
+5. Optional: user checks "Don't ask again today"
+
+**Flow 3: Hard Block Scenario**
+1. User clicks link to `blocked-site.com` → navigation to hard-block interstitial
+2. Interstitial shows: "ACCESS DENIED" + rule info
+3. User clicks `[Go Back]` → returns to previous page
+4. User can edit/remove rule via `[Manage Rules]` if needed
+
+**Flow 4: Temporary Suspension**
+1. User clicks `⏸ Suspend (1 hr)` in popup
+2. Inline confirmation appears: "Suspend rules for 1 hour?" + buttons `[Yes]` `[Cancel]`
+3. User clicks `[Yes]`
+4. Popup updates: shows "Suspended — 59 min remaining" + Resume button
+5. After 1 hour, rules auto-resume (no user action needed)
+
+**Minimum UI Surface Set for First Build:**
+
+1. **Popup.html** (~100 lines UI)
+   - States: active, suspended, loading
+   - Controls: Add, Suspend, Settings links
+
+2. **Options.html** (~200 lines UI)
+   - Rule list (read/delete actions only for MVP)
+   - Rule add form (new rules only; edit deferred to phase 2)
+   - Suspension status display
+
+3. **Blocked.html** (~150 lines UI)
+   - Hard block interstitial
+   - Confirm-before interstitial
+   - Styling to feel intentional, not punitive
+
+4. **Shared CSS** (~100 lines)
+   - Blockr brand colors
+   - Typography hierarchy
+   - Interaction feedback
+   - Accessibility support
+
+**Total: ~550 lines of UI code (HTML + CSS combined)**
+
+---
+
+---
+
+### 2026-05-22T12:16:03.885-07:00: Navigation plumbing scaffold
+
+**By:** Link
+
+**What:**
+- Established the MV3 scaffold with `@crxjs/vite-plugin`, a module service worker, explicit `storage`, `webNavigation`, and `tabs` permissions, and `http`/`https` host permissions.
+- Wired `chrome.webNavigation.onBeforeNavigate` to a background-owned decision flow: suspension check → rule lookup stub → redirect to `blocked.html` or `confirm.html`.
+- Added a tab-scoped proceed bypass in `chrome.storage.session` so confirm interstitials can hand control back to the target URL without relying on in-memory worker state.
+
+**Why:**
+- The service worker can terminate between events, so ephemeral confirm state needs a storage-backed handoff rather than a process-local map.
+- Keeping interstitial actions behind runtime messages gives Trinity stable page contracts while preserving Link-owned event flow in the background.
+- `tabs` is included deliberately because the background owns navigation away from interstitials (`goBack` / fallback redirect) and direct tab URL replacement.
+
+---
+
+### 2026-05-22T12:16:03.885-07:00: Slice 1 UI surfaces and scope boundaries
+
+**By:** Trinity
+
+**Topic:** Slice 1 UI surfaces and scope boundaries
+
+**Decision**
+
+- The popup stays lightweight in Slice 1: quick counts, rule preview, Add Rule, and Manage Rules.
+- The options page owns the real rule-management flow: add, read, and delete against the shared `rules` storage contract.
+- Confirm and blocked pages use a safe-path-first layout where Go Back is primary and Escape also blocks by default.
+- Temporary suspension remains deferred until the shared suspension contract is ready for a clean user-facing control.
+
+**Why**
+
+This keeps the safest action easiest under stress, gives Jeremy a real add-rule flow immediately, and avoids Trinity inventing separate rule semantics outside Cypher's shared contract work.
+
+---
+
+### 2026-05-22T12:16:03.885-07:00: Hostname normalization and precedence
+
+**By:** Cypher
+
+**What**
+
+- Slice 1 website rules are stored as normalized hostnames, not as full URLs.
+- Normalization accepts either a bare hostname or an `http(s)` URL, lowercases the hostname, strips a single leading `www.`, and ignores path/query/hash when producing the stored key.
+- A rule matches the exact hostname or any deeper subdomain. If multiple rules match, the longest hostname wins.
+- If a new rule normalizes to an existing hostname, Blockr rejects the duplicate and requires delete + re-add to change behavior.
+- Suspension state is modeled as `{ suspendedAt, suspendedUntil }` in `chrome.storage.local`; expired or obviously corrupt future-start values are treated as inactive.
+
+**Why**
+
+- Hostname-only keys make `reddit.com`, `https://reddit.com/r/typescript`, and `https://www.reddit.com/` collapse to one explicit rule target instead of silently diverging.
+- Longest-hostname precedence gives us deterministic subdomain behavior now and leaves room for more specific rules later without adding a separate priority system in Slice 1.
+- Rejecting duplicates keeps conflict handling boring and inspectable while the UI is still MVP-grade.
+
+## Governance
+
+- All meaningful changes require team consensus
+- Document architectural decisions here
+- Keep history focused on work, decisions focused on direction
