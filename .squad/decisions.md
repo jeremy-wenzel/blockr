@@ -356,7 +356,84 @@ This keeps the safest action easiest under stress, gives Jeremy a real add-rule 
 - Hostname-only keys make `reddit.com`, `https://reddit.com/r/typescript`, and `https://www.reddit.com/` collapse to one explicit rule target instead of silently diverging.
 - Longest-hostname precedence gives us deterministic subdomain behavior now and leaves room for more specific rules later without adding a separate priority system in Slice 1.
 - Rejecting duplicates keeps conflict handling boring and inspectable while the UI is still MVP-grade.
+---
+date: "2026-05-22T12:16:03.885-07:00"
+by: "Cypher"
+category: "rule-behavior"
+status: "proposed"
+artifact: "Confirm bypass lifecycle"
+---
 
+# Confirm bypass must settle once, not linger by hostname TTL
+
+## Decision
+
+- The confirm interstitial's proceed bypass remains tab-scoped and keyed by normalized hostname.
+- The bypass may survive same-host canonical redirects inside the immediate navigation chain.
+- The bypass must be cleared as soon as that top-level navigation settles (`onCommitted`) or fails (`onErrorOccurred`).
+- Reload, manual re-entry, or other later visits on the same hostname must show the confirm interstitial again.
+
+## Why
+
+- This preserves the intended one-time confirm semantics from Slice 1 without breaking `www` ↔ bare-host redirect handling.
+- A pure hostname TTL is too permissive because it turns one explicit proceed click into a reusable same-host allowance window.
+
+---
+
+---
+date: "2026-05-22T12:16:03.885-07:00"
+by: "Switch"
+category: "review-verdict"
+status: "rejected"
+artifact: "Slice 1 implementation"
+---
+
+# Reject: confirm bypass is reusable instead of one-shot
+
+`npm run check` passed, but the implementation still fails a core reviewer gate.
+
+## Defect
+
+- `src/background/service-worker.ts` sets a pending bypass in `chrome.storage.session` when the user clicks **Proceed anyway**.
+- `consumePendingBypass()` returns `true` on a hostname match but does **not** remove that stored bypass on the success path.
+- Result: the same tab can reload or re-enter the same hostname for roughly 15 seconds without seeing the confirm interstitial again.
+
+## Why this fails Slice 1
+
+- It violates the explicit confirm expectation that blockr asks again on the next visit.
+- It weakens the critical-risk gate around single-prompt semantics and makes the flow easier to bypass in normal browsing.
+
+## Required revision owner
+
+- **Cypher** must revise this artifact.
+- **Link** is locked out of the revision cycle for the navigation-listener defect because Link owns the original interception implementation.
+
+---
+
+---
+date: 2026-05-22T12:16:03.885-07:00
+by: Switch
+topic: confirm-before bypass re-review
+status: approved
+---
+
+# Decision
+
+Approve the revised confirm-before behavior for this artifact.
+
+## Why
+
+- The proceed bypass in `src/background/service-worker.ts` is still tab-scoped and same-host-only, but it now clears when the allowed navigation settles (`webNavigation.onCommitted`) or fails (`webNavigation.onErrorOccurred`).
+- `hasPendingBypass()` still removes expired, malformed, and hostname-mismatch records before they can be reused.
+- That combination closes the previously rejected path where reload or same-tab re-entry could reuse a "Proceed anyway" click for about 15 seconds.
+
+## Evidence
+
+- Reviewed: `src/background/service-worker.ts`, `src/background/policy-gateway.ts`, `src/shared/interstitial.ts`, `src/shared/messages.ts`
+- Acceptance/risk references: `.squad/switch-mvp-acceptance.md`, `.squad/switch-critical-risks.md`
+- Verification: `npm run check` passed (`tsc --noEmit` + `vite build`)
+
+---
 ## Governance
 
 - All meaningful changes require team consensus
