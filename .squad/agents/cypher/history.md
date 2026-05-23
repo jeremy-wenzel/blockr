@@ -17,6 +17,22 @@
 
 ---
 
+### 2026-05-22T22:40:59.534Z — UX Refinement Shared Helpers Exported
+
+**Scribe:** UX refinement contract distributed, outcomes recorded.
+
+- Exported search-query normalization helper: trims, lowercases, strips leading scheme, strips one leading `www.`
+- Implemented hostname-match filter respecting the same normalization as policy-gateway rule lookup
+- Created duration options array (5, 10, 15, ..., 60 minutes) for popup picker
+- Implemented `formatRemainingTime(suspendedUntil: number): string` for popup countdown display
+- Implemented `parseSuspensionState(stored: unknown): SuspensionState` for safe suspension storage reads
+- All exports in `src/shared/rules.ts`; build verification passed
+- Trinity and Link dependencies satisfied
+
+
+
+---
+
 ### 2026-05-22T19:16:03Z — Confirm Bypass Settlement Approved
 
 **Scribe:** Decisions merged to `decisions.md`

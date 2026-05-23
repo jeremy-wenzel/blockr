@@ -83,3 +83,87 @@
 - Reload/re-entry can no longer reuse stored bypass token
 - Slice 1 implementation freeze post-approval; ready for next phase
 
+
+---
+
+### Session 2026-05-22T15:40:59.534-07:00 — Slice 2 UX Refinement Test Strategy
+
+**Task:** Turn UX refinement request into updated acceptance criteria and edge cases for filtering, searching, denser active rows, horizontal behavior choices, and timed suspension in the popup.
+
+**Outcomes Delivered:**
+
+1. **Updated Acceptance Criteria (`.squad/switch-ux-refinement-gates.md`)**
+   - 7 features defined: denser rows, rule filtering, text search, improved add-rule layout, popup suspension control, combined state coherence, accessibility & mobile
+   - 53 acceptance criteria across features with explicit pass/fail conditions
+   - Comprehensive edge-case table with 9 high-priority scenarios
+   - Quality gates assigned to each team member (Trinity, Cypher, Link, Morpheus)
+   - No-fail items: responsiveness, data integrity, timer accuracy, mobile UX, accessibility
+
+2. **Highest-Risk Behaviors Documented (`.squad/decisions/inbox/switch-ux-refinement-risks.md`)**
+   - 8 critical and high-risk behaviors identified
+   - Root-cause analysis for each risk (what can go wrong, why)
+   - Explicit acceptance boundaries (what must work)
+   - Test strategy for each risk (how Switch will verify)
+   - Handoff clarity (which team member owns the fix if failed)
+
+3. **Team-Relevant Decisions (Inbox)**
+   - Search scope decision: hostname-only (not type-matching) for Slice 2
+   - Suspension reset behavior: show "Expired" state (not auto-dismiss) for clarity
+   - 5 open questions requiring team resolution before implementation
+
+**Key Risks Called Out:**
+- Search + Filter incoherence (users see contradictory results)
+- Suspension timer drift >2 seconds (rules don't re-engage on time)
+- Filter stickiness breaks rule visibility (newly added rules don't appear in filtered view)
+- Search false positives ("reddit" matches "preddit.com")
+- Suspension state not synced across tabs (bypass works in one tab, not another)
+- Rapid toggling causes race conditions (filter state becomes inconsistent)
+- Mobile touch targets <44px (users can't accurately tap buttons)
+- Search latency is noticeable (>200ms, causes lag perception)
+
+**No-Go Criteria:** Implementation is rejected if any of the 7 critical/high-risk items fails.
+
+**Questions for Team:**
+1. Search: hostname only or hostname + type? (Recommended: hostname only)
+2. Mobile: Do filter chips wrap or compress? (Affects usability at 320px)
+3. Suspension: Global (whole extension) or per-tab? (Affects testing strategy)
+4. Popup messaging: Direct message or periodic poll to background worker?
+5. Scope: Is "Allow this once" a Slice 2 or Slice 3 feature?
+
+**Architecture Notes:**
+- Rule filtering happens before search (filter first, search second, not independently)
+- Suspension state is persisted in `chrome.storage.local`, validated on extension load
+- Suspension timer is checked on EVERY rule evaluation, not cached
+- Search is debounced internally to avoid thrashing DOM, but updates within 200ms
+- Mobile layout requires ≥44×44px touch targets for all clickable elements
+
+**Key Files:**
+- Test acceptance: `.squad/switch-ux-refinement-gates.md` (comprehensive, 7 features, 53 AC, no-fail items)
+- Risk assessment: `.squad/decisions/inbox/switch-ux-refinement-risks.md` (8 risks, handoff clarity)
+
+**Next Steps (Morpheus/Coord):**
+1. Review team decisions in `.squad/decisions/inbox/` (search scope, suspension reset, open questions)
+2. Morpheus confirms Slice 2 scope locked (no new features like "Allow this once")
+3. Link clarifies suspension architecture (global or per-tab)
+4. Trinity confirms mobile breakpoints and touch target sizes
+5. Cypher confirms search algorithm and filter composition logic
+6. Implementation kickoff with test gates locked
+
+**Test Strategy Summary:**
+- Automated: Search logic, filter composition, suspension timer calculation, rule normalization
+- Manual E2E: Denser layout (multiple breakpoints), filter + search interaction, suspension timer accuracy, keyboard navigation, screen reader, mobile touch
+- NOT automated: Visual design, cross-browser rendering, performance load testing (100+ rules)
+
+---
+
+### 2026-05-22T22:40:59.534Z — UX Refinement Implementation Approved & Logged
+
+**Scribe:** All decisions merged to `decisions.md`. Orchestration logs written. Session log created.
+
+- UX refinement design review completed by Morpheus (contract finalized)
+- Three-part work split across Trinity, Cypher, Link confirmed
+- All agents reported successful outcomes and passed build checks
+- Acceptance criteria and quality gates updated
+- Cross-agent dependencies satisfied
+- Ready for integration testing and edge-case validation
+

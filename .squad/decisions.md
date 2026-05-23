@@ -487,3 +487,79 @@ Not included:
 - Verified all command examples against package.json
 - Verified manifest version and permissions
 - Verified directory structure matches current state
+
+---
+
+### 2026-05-22T15:40:59.534-07:00: User directive
+
+**By:** Jeremy Wenzel (via Copilot)
+
+**What:** Tighten active rule rows, add filtering and search for active rules, move add-rule choices to the sides instead of stacked radios, remove confusing temporary suspension copy, and add popup suspension controls with a default 5-minute timer selectable in 5-minute increments up to 1 hour.
+
+**Why:** User request — captured for team memory
+
+---
+
+### 2026-05-22T15:40:59.534-07:00: Rules UX refinement contract
+
+**By:** Morpheus
+
+**What:**
+- Fast review: the active-rule rows are visually tall because each item spends a full line on metadata, uses generous card padding, and isolates the delete action in its own block. The add-rule behavior cards also make the radio control feel detached because it sits above the label content instead of beside it.
+- Contract for the options page:
+  1. Add a local controls bar above Active rules with a search field plus a three-state filter (`All`, `Hard block`, `Confirm first`).
+  2. Search is local-only and hostname-oriented: it must accept a fragment, hostname, or full URL; normalize by trimming, lowercasing, stripping a leading scheme, and stripping one leading `www.` before matching.
+  3. Filtering and search only affect rendering in the options page. They do not write to storage, change rule order, or involve background logic.
+  4. Active-rule rows become compact: hostname stays primary, the rule-type pill stays inline, created date stays muted/secondary, and delete remains the only row action in this pass.
+  5. Add-rule behavior choices stay radio-backed, but the two cards move to a side-by-side layout on desktop with the radio aligned on the left side of each card. They may stack again on narrow mobile widths.
+  6. Remove the stale caption about temporary suspension from the options page. Suspension now lives in the popup, so the options copy should stop advertising a deferral.
+- Contract for popup suspension:
+  1. Popup gets timed suspension controls in 5-minute increments from 5 through 60, defaulting to 5 minutes.
+  2. Normal popup state shows the duration picker and a `Suspend rules` action.
+  3. Suspended popup state shows that rules are paused, surfaces remaining whole minutes, and offers `Resume now`.
+  4. No seconds countdown, no per-site suspension, and no sync-backed suspension. Timer state remains device-local.
+- Parallel split:
+  - **Trinity:** `src/pages/options.ts`, `src/pages/popup.ts`, `src/styles/surfaces.css` — dense rows, filter/search UI, add-rule layout cleanup, copy cleanup, popup control rendering.
+  - **Cypher:** `src/shared/rules.ts` — shared duration options, tolerant search-query normalization helper, remaining-time helpers, and storage-safe suspension parsing.
+  - **Link:** `src/shared/messages.ts`, `src/background/policy-gateway.ts`, `src/background/service-worker.ts` — runtime message contract for popup suspension (`suspension/get-state`, `suspension/start`, `suspension/clear`) and background handling.
+- Working note: the requested source files were not present inside the dedicated worktree snapshot, so this review was anchored to the current repo-root source files with the same paths. No production code was changed in this pass.
+
+**Why:**
+This keeps the options experience fast and boring: search/filter stay local, rule rows get denser without adding new behaviors, and the popup becomes the only place that talks about temporary suspension. The file split is deliberate so Trinity, Cypher, and Link can work in parallel with minimal merge overlap while keeping timer authority auditable in storage and background code.
+
+---
+
+### 2026-05-22T15:40:59.534-07:00: Popup suspension runtime ownership
+
+**By:** Link
+
+**What:**
+- Popup suspension now goes through narrow runtime messages: `suspension/get-state`, `suspension/set`, and `suspension/clear`.
+- The background worker validates popup durations in 5-minute steps from 5 to 60, returns the normalized suspension state, and clears expired suspension before responding.
+- The popup refreshes on `chrome.storage.onChanged` for `local.suspension` and `sync.rules` so the timer and rule preview stay coherent while the popup is open.
+
+**Why:**
+- This keeps pause mutations owned by `src/background/service-worker.ts` instead of spreading browser-side writes across popup code.
+- Storage-backed refreshes keep MV3 behavior deterministic across tabs and popup instances without depending on service-worker memory.
+
+---
+
+### 2026-05-22T15:40:59.534-07:00: Trinity decision — popup suspension and rule filters
+
+**By:** Trinity
+
+**Decision**
+
+Keep temporary suspension controls in the popup for this pass, and use the options page for dense rule management only: compact rows, behavior filters, and hostname-aware search.
+
+**Why**
+
+- The popup is the fastest place to pause blocking under stress.
+- The shared contract already supports suspension timing without adding new options-page storage semantics.
+- Search and filter work best when they align with shared hostname matching, including parent-domain rules that apply to pasted subdomain URLs.
+
+**UI implications**
+
+- Options removes the deferred-suspension note and keeps attention on durable rule management.
+- Popup exposes a clear duration picker in 5-minute steps from 5 to 60, plus resume-now while paused.
+- Countdown text stays separate from live announcements so assistive tech is not spammed every second.
