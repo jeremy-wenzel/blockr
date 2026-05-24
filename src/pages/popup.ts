@@ -217,6 +217,7 @@ function renderPopup(
                   />
                 </label>
                 <p class="caption" id="popup-rule-results-copy">${buildQuickResultsCopy(snapshot.totalCount, visibleRules.length)}</p>
+                <!-- TODO: fix layout shift — rule list jumps down when popup-rule-status appears/disappears on state change -->
                 <p
                   id="popup-rule-status"
                   class="status ${messages.rules ? `status--${messages.rules.tone}` : ''}"
@@ -349,6 +350,24 @@ function bindPopupEvents(isPaused: boolean, suspension: SuspensionSnapshot): voi
     state.query = popupRuleSearch.value;
     renderQuickRuleResults();
   });
+  popupRuleList?.addEventListener('change', (event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    const input = target.closest<HTMLInputElement>('input[data-action="toggle-rule"]');
+    if (!input) {
+      return;
+    }
+
+    const ruleKey = input.dataset.ruleKey;
+    if (!ruleKey) {
+      return;
+    }
+
+    void handleRuleToggle(ruleKey, input.checked);
+  });
   popupRuleList?.addEventListener('click', (event) => {
     const target = event.target;
     if (!(target instanceof Element)) {
@@ -360,19 +379,7 @@ function bindPopupEvents(isPaused: boolean, suspension: SuspensionSnapshot): voi
       return;
     }
 
-    const action = actionButton.dataset.action;
-    if (action === 'toggle-rule') {
-      const ruleKey = actionButton.dataset.ruleKey;
-      const nextEnabled = actionButton.dataset.nextEnabled === 'true';
-      if (!ruleKey) {
-        return;
-      }
-
-      void handleRuleToggle(ruleKey, nextEnabled);
-      return;
-    }
-
-    if (action === 'clear-popup-search') {
+    if (actionButton.dataset.action === 'clear-popup-search') {
       state.query = '';
       const searchInput = document.querySelector<HTMLInputElement>('#popup-rule-search');
       if (searchInput) {
@@ -563,28 +570,20 @@ function renderQuickRuleList(allRules: BlockRule[], visibleRules: BlockRule[]): 
             <strong class="rule-row__hostname">${escapeHtml(rule.hostname)}</strong>
             <div class="rule-row__meta">
               <span class="tag tag--${rule.type}">${formatRuleType(rule.type)}</span>
-              <span class="tag ${rule.enabled ? 'tag--enabled' : 'tag--disabled'}">${
-                rule.enabled ? 'Enabled' : 'Disabled'
-              }</span>
             </div>
           </div>
           <div class="rule-row__actions">
-            <button
-              class="secondary ghost--compact"
-              type="button"
-              data-action="toggle-rule"
-              data-rule-key="${escapeHtml(rule.key)}"
-              data-next-enabled="${String(!rule.enabled)}"
-              ${state.togglingRuleKey === rule.key ? 'disabled' : ''}
-            >
-              ${
-                state.togglingRuleKey === rule.key
-                  ? 'Updating…'
-                  : rule.enabled
-                    ? 'Disable'
-                    : 'Enable'
-              }
-            </button>
+            <label class="toggle">
+              <input
+                type="checkbox"
+                data-action="toggle-rule"
+                data-rule-key="${escapeHtml(rule.key)}"
+                aria-label="Toggle ${escapeHtml(rule.hostname)}"
+                ${rule.enabled ? 'checked' : ''}
+                ${state.togglingRuleKey === rule.key ? 'disabled' : ''}
+              />
+              <span class="toggle__track" aria-hidden="true"></span>
+            </label>
           </div>
         </article>
       `,
