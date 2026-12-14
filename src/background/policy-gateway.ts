@@ -6,30 +6,16 @@ import {
 } from '../shared/rules';
 
 export {
-  clearSuspension,
-  DEFAULT_SUSPENSION_DURATION_MINUTES,
-  EMPTY_SUSPENSION_STATE,
-  getActiveSuspensionState,
   getRuleCounts,
-  getSuspensionSnapshot,
-  getSuspensionState,
   isRuleListFilter,
-  isSuspended,
-  isSuspensionDurationMinutes,
   matchesRuleFilter,
   matchesRuleSearch,
   normalizeRuleSearchInput,
   normalizeRuleSearchQuery,
   queryRules,
   RULE_LIST_FILTERS,
-  setSuspension,
-  setSuspensionMinutes,
-  SUSPENSION_DURATION_OPTIONS_MINUTES,
   type RuleCounts,
   type RuleListFilter,
-  type SuspensionDurationMinutes,
-  type SuspensionSnapshot,
-  type SuspensionState,
 } from '../shared/rules';
 
 export type NavigationRuleType = RuleType;

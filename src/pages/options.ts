@@ -1,3 +1,4 @@
+import './activation-control';
 import '../styles/surfaces.css';
 import {
   deleteRuleRecord,
@@ -85,6 +86,7 @@ async function renderOptionsPage(statusMessage?: StatusMessage): Promise<void> {
           <h1>Keep the path obvious</h1>
           <p class="muted">Search fast, edit what changed, and disable sites without deleting them.</p>
         </div>
+        <activation-control></activation-control>
         <section class="summary-grid" aria-label="Rule summary">
           <article class="summary-item">
             <span class="summary-item__label">Total rules</span>

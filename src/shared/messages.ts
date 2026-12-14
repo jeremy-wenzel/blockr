@@ -1,39 +1,16 @@
-import {
-  SUSPENSION_DURATION_OPTIONS_MINUTES,
-  type SuspensionDurationMinutes,
-  type SuspensionSnapshot,
-  type SuspensionState,
-} from './rules';
+import type { Activation } from './activation';
 
 export const RUNTIME_MESSAGE = {
-  clearSuspension: 'suspension/clear',
-  getSuspensionState: 'suspension/get-state',
+  getActivation: 'activation/get',
+  setActivation: 'activation/set',
   goBack: 'navigation/go-back',
   openOptions: 'navigation/open-options',
   proceed: 'navigation/proceed',
-  setSuspension: 'suspension/set',
 } as const;
-
-export const POPUP_SUSPENSION_MINUTES = SUSPENSION_DURATION_OPTIONS_MINUTES;
-
-export type PopupSuspensionMinutes = SuspensionDurationMinutes;
 
 export type ProceedNavigationMessage = {
   type: typeof RUNTIME_MESSAGE.proceed;
   targetUrl: string;
-};
-
-export type GetSuspensionStateMessage = {
-  type: typeof RUNTIME_MESSAGE.getSuspensionState;
-};
-
-export type SetSuspensionMessage = {
-  type: typeof RUNTIME_MESSAGE.setSuspension;
-  durationMinutes: PopupSuspensionMinutes;
-};
-
-export type ClearSuspensionMessage = {
-  type: typeof RUNTIME_MESSAGE.clearSuspension;
 };
 
 export type GoBackMessage = {
@@ -46,17 +23,15 @@ export type OpenOptionsMessage = {
 
 export type RuntimeMessage =
   | ProceedNavigationMessage
-  | GetSuspensionStateMessage
-  | SetSuspensionMessage
-  | ClearSuspensionMessage
+  | { type: typeof RUNTIME_MESSAGE.getActivation }
+  | { type: typeof RUNTIME_MESSAGE.setActivation; enabled: boolean; durationMinutes: number | null }
   | GoBackMessage
   | OpenOptionsMessage;
 
 export type RuntimeResponse =
   | {
       ok: true;
-      suspensionState?: SuspensionState;
-      suspensionSnapshot?: SuspensionSnapshot;
+      activation?: Activation;
     }
   | {
       ok: false;

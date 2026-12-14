@@ -1,14 +1,8 @@
 import {
   normalizeNavigableUrl,
 } from '../shared/rules';
-import {
-  clearSuspension,
-  findMatchingRule,
-  getActiveSuspensionState,
-  getSuspensionSnapshot,
-  isSuspensionDurationMinutes,
-  setSuspensionMinutes,
-} from './policy-gateway';
+import { findMatchingRule } from './policy-gateway';
+import { ACTIVATION_KEY, evaluateActivation, createActivation } from '../shared/activation';
 import {
   RUNTIME_MESSAGE,
   type RuntimeMessage,
@@ -82,12 +76,7 @@ async function handleBeforeNavigate(
     return;
   }
 
-  const suspensionState = await getActiveSuspensionState();
-  if (suspensionState.suspendedUntil !== null) {
-    console.info('blockr navigation skipped while suspended', {
-      suspendedUntil: suspensionState.suspendedUntil,
-      tabId: details.tabId,
-    });
+  if (!(await readActivation()).enabled) {
     return;
   }
 
@@ -138,45 +127,26 @@ async function handleRuntimeMessage(
       await chrome.runtime.openOptionsPage();
       return { ok: true };
 
-    case RUNTIME_MESSAGE.getSuspensionState:
-      {
-        const suspensionSnapshot = await getSuspensionSnapshot();
-        return {
-          ok: true,
-          suspensionState: suspensionSnapshot.state,
-          suspensionSnapshot,
-        };
-      }
+    case RUNTIME_MESSAGE.getActivation:
+      return { ok: true, activation: await readActivation() };
 
-    case RUNTIME_MESSAGE.setSuspension:
-      if (!isSuspensionDurationMinutes(message.durationMinutes)) {
-        return { ok: false, error: 'Choose a valid suspension duration.' };
+    case RUNTIME_MESSAGE.setActivation: {
+      const activation = createActivation(message.enabled, message.durationMinutes);
+      if (!activation) {
+        return { ok: false, error: 'Invalid activation settings.' };
       }
-
-      await setSuspensionMinutes(message.durationMinutes);
-      {
-        const suspensionSnapshot = await getSuspensionSnapshot();
-        return {
-          ok: true,
-          suspensionState: suspensionSnapshot.state,
-          suspensionSnapshot,
-        };
-      }
-
-    case RUNTIME_MESSAGE.clearSuspension:
-      await clearSuspension();
-      {
-        const suspensionSnapshot = await getSuspensionSnapshot();
-        return {
-          ok: true,
-          suspensionState: suspensionSnapshot.state,
-          suspensionSnapshot,
-        };
-      }
+      await chrome.storage.local.set({ [ACTIVATION_KEY]: activation });
+      return { ok: true, activation };
+    }
 
     default:
       return { ok: false, error: 'Unknown runtime message.' };
   }
+}
+
+async function readActivation() {
+  const stored = await chrome.storage.local.get(ACTIVATION_KEY);
+  return evaluateActivation(stored[ACTIVATION_KEY]);
 }
 
 type PendingBypass = {
