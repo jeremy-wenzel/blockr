@@ -62,12 +62,14 @@ let hadStoredSuspension = false;
 
 void initPopup();
 
+/** Renders the loading state, fetches initial data, and attaches the storage sync listener. */
 async function initPopup(): Promise<void> {
   renderLoadingState();
   await refreshPopup();
   ensureRealtimeSync();
 }
 
+/** Renders the loading skeleton while rule data is being fetched. */
 function renderLoadingState(): void {
   app.innerHTML = `
     <section class="surface surface--popup">
@@ -80,6 +82,7 @@ function renderLoadingState(): void {
   `;
 }
 
+/** Renders the error state when rule data cannot be loaded. */
 function renderFailureState(): void {
   stopCountdown();
 
@@ -102,6 +105,7 @@ function renderFailureState(): void {
   });
 }
 
+/** Fetches fresh rule and suspension data, then re-renders the popup UI. */
 async function refreshPopup(messages: PopupMessages = {}): Promise<void> {
   let snapshot: RulesSnapshot;
 
@@ -148,6 +152,7 @@ async function refreshPopup(messages: PopupMessages = {}): Promise<void> {
   });
 }
 
+/** Renders the full popup UI from a rules snapshot and suspension state. */
 function renderPopup(
   snapshot: RulesSnapshot,
   suspension: SuspensionSnapshot,
@@ -317,6 +322,7 @@ function renderPopup(
   bindPopupEvents(isPaused, suspension);
 }
 
+/** Attaches all event listeners to the rendered popup UI. */
 function bindPopupEvents(isPaused: boolean, suspension: SuspensionSnapshot): void {
   const addRuleButton = document.querySelector<HTMLButtonElement>('#add-rule');
   const openOptionsButton = document.querySelector<HTMLButtonElement>('#open-options');
@@ -395,6 +401,7 @@ function bindPopupEvents(isPaused: boolean, suspension: SuspensionSnapshot): voi
   }
 }
 
+/** Handles the 'Pause blocking' button, activating a suspension for the selected duration. */
 async function handleStartSuspension(): Promise<void> {
   if (state.pending || !state.suspensionAvailable) {
     return;
@@ -423,6 +430,7 @@ async function handleStartSuspension(): Promise<void> {
   }
 }
 
+/** Handles the 'Resume now' / 'Reset status' button, clearing any active suspension. */
 async function handleClearSuspension(): Promise<void> {
   if (state.pending || !state.suspensionAvailable) {
     return;
@@ -451,6 +459,7 @@ async function handleClearSuspension(): Promise<void> {
   }
 }
 
+/** Handles a rule toggle change in the quick rule list, updating the rule's enabled state. */
 async function handleRuleToggle(ruleKey: string, enabled: boolean): Promise<void> {
   if (state.togglingRuleKey) {
     return;
@@ -471,14 +480,17 @@ async function handleRuleToggle(ruleKey: string, enabled: boolean): Promise<void
   });
 }
 
+/** Reads and returns the current suspension snapshot from storage. */
 async function readSuspensionSnapshot(): Promise<SuspensionSnapshot> {
   return getSuspensionSnapshot();
 }
 
+/** Returns `true` if the suspension state has a recorded start and end time. */
 function hasStoredSuspension(suspension: SuspensionState): boolean {
   return suspension.suspendedAt !== null && suspension.suspendedUntil !== null;
 }
 
+/** Schedules a timeout to refresh the popup when the active suspension expires or reaches the next minute boundary. */
 function startCountdown(suspension: SuspensionSnapshot): void {
   if (suspension.status !== 'active') {
     return;
@@ -490,6 +502,7 @@ function startCountdown(suspension: SuspensionSnapshot): void {
   }, getNextSuspensionRefreshDelay(suspension.remainingMs));
 }
 
+/** Clears the active countdown timeout. */
 function stopCountdown(): void {
   if (countdownHandle !== null) {
     window.clearTimeout(countdownHandle);
@@ -497,6 +510,7 @@ function stopCountdown(): void {
   }
 }
 
+/** Attaches the storage change listener and unload cleanup handler exactly once. */
 function ensureRealtimeSync(): void {
   if (syncListenerAttached) {
     return;
@@ -507,6 +521,7 @@ function ensureRealtimeSync(): void {
   syncListenerAttached = true;
 }
 
+/** Removes the storage change listener and clears the countdown when the popup unloads. */
 function cleanupPopup(): void {
   stopCountdown();
 
@@ -518,6 +533,7 @@ function cleanupPopup(): void {
   syncListenerAttached = false;
 }
 
+/** Reacts to changes in sync rules or local suspension storage by refreshing the popup. */
 function handleStorageChange(
   changes: Record<string, chrome.storage.StorageChange>,
   areaName: string,
@@ -527,16 +543,19 @@ function handleStorageChange(
   }
 }
 
+/** Opens the options page at the `#add-rule` anchor in a new tab, then closes the popup. */
 async function openAddRule(): Promise<void> {
   await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#add-rule') });
   window.close();
 }
 
+/** Opens the options page, then closes the popup. */
 async function openOptions(): Promise<void> {
   await chrome.runtime.openOptionsPage();
   window.close();
 }
 
+/** Renders a single `<option>` element for the suspension duration select. */
 function renderDurationOption(minutes: PopupSuspensionMinutes): string {
   return `
     <option value="${minutes}" ${state.selectedMinutes === minutes ? 'selected' : ''}>
@@ -545,6 +564,7 @@ function renderDurationOption(minutes: PopupSuspensionMinutes): string {
   `;
 }
 
+/** Renders the compact quick-access rule list, including empty and no-results states. */
 function renderQuickRuleList(allRules: BlockRule[], visibleRules: BlockRule[]): string {
   if (!allRules.length) {
     return '';
@@ -591,6 +611,7 @@ function renderQuickRuleList(allRules: BlockRule[], visibleRules: BlockRule[]): 
     .join('');
 }
 
+/** Updates the quick rule list and results copy in place without a full re-render. */
 function renderQuickRuleResults(): void {
   const snapshot = state.snapshot;
   const ruleList = document.querySelector<HTMLDivElement>('#popup-rule-list');
@@ -605,6 +626,7 @@ function renderQuickRuleResults(): void {
   resultsCopy.textContent = buildQuickResultsCopy(snapshot.totalCount, visibleRules.length);
 }
 
+/** Builds the results count text for the quick rule list. */
 function buildQuickResultsCopy(totalRules: number, visibleRules: number): string {
   if (!totalRules) {
     return 'Save a rule to start managing it here.';
@@ -617,15 +639,18 @@ function buildQuickResultsCopy(totalRules: number, visibleRules: number): string
   return `Showing ${visibleRules} of ${totalRules} ${totalRules === 1 ? 'rule' : 'rules'}.`;
 }
 
+/** Formats a minute count as a human-readable duration string. */
 function formatDurationMinutes(minutes: number): string {
   return minutes === 60 ? '60 minutes' : `${minutes} minutes`;
 }
 
+/** Formats a millisecond duration as a remaining-time string, rounded up to the nearest minute. */
 function formatRemainingTime(durationMs: number): string {
   const minutes = Math.max(1, Math.ceil(durationMs / 60_000));
   return minutes === 1 ? '1 minute' : `${minutes} minutes`;
 }
 
+/** Builds the countdown display text showing the suspension expiry time and remaining duration. */
 function buildActiveSuspensionCopy(suspension: SuspensionSnapshot): string {
   const suspendedUntil = suspension.state.suspendedUntil;
   if (suspendedUntil === null) {
@@ -635,6 +660,7 @@ function buildActiveSuspensionCopy(suspension: SuspensionSnapshot): string {
   return `Suspended until ${formatClockTime(suspendedUntil)} — ${formatRemainingTime(suspension.remainingMs)} remaining.`;
 }
 
+/** Calculates the delay in milliseconds until the next minute boundary or suspension expiry. */
 function getNextSuspensionRefreshDelay(remainingMs: number): number {
   if (remainingMs <= 0) {
     return 0;
@@ -648,6 +674,7 @@ function getNextSuspensionRefreshDelay(remainingMs: number): number {
   return untilNextMinute === 0 ? 60_000 : untilNextMinute;
 }
 
+/** Formats an epoch millisecond timestamp as a locale-aware time string. */
 function formatClockTime(epochMs: number): string {
   const timestamp = new Date(epochMs);
   if (Number.isNaN(timestamp.getTime())) {
@@ -660,11 +687,13 @@ function formatClockTime(epochMs: number): string {
   }).format(timestamp);
 }
 
+/** Parses a select element value string into a valid `PopupSuspensionMinutes`, returning `null` if invalid. */
 function parsePopupSuspensionMinutes(value: string): PopupSuspensionMinutes | null {
   const minutes = Number.parseInt(value, 10);
   return POPUP_SUSPENSION_MINUTES.find((candidate) => candidate === minutes) ?? null;
 }
 
+/** Escapes HTML special characters in a string to prevent injection. */
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -674,6 +703,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+/** Returns the `#app` element or throws if it is missing from the DOM. */
 function requireAppRoot(): HTMLDivElement {
   const root = document.querySelector<HTMLDivElement>('#app');
   if (!root) {

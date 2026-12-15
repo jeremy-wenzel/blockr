@@ -70,6 +70,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
+/** Checks bypass, suspension, and rule match before redirecting a top-level navigation to an interstitial page. */
 async function handleBeforeNavigate(
   details: chrome.webNavigation.WebNavigationBaseCallbackDetails,
 ): Promise<void> {
@@ -110,6 +111,7 @@ async function handleBeforeNavigate(
   await chrome.tabs.update(details.tabId, { url: redirectUrl });
 }
 
+/** Dispatches an incoming runtime message to the appropriate handler and returns the result. */
 async function handleRuntimeMessage(
   message: RuntimeMessage,
   sender: chrome.runtime.MessageSender,
@@ -184,10 +186,12 @@ type PendingBypass = {
   targetHostname: string;
 };
 
+/** Returns the storage key for the pending bypass record of a given tab. */
 function getPendingBypassKey(tabId: number): string {
   return `pending-bypass:${tabId}`;
 }
 
+/** Records a short-lived one-time bypass for the given tab and URL in storage. */
 async function setPendingBypass(tabId: number, targetUrl: string): Promise<void> {
   const normalizedTarget = normalizeNavigableUrl(targetUrl);
   if (!normalizedTarget) {
@@ -203,6 +207,7 @@ async function setPendingBypass(tabId: number, targetUrl: string): Promise<void>
   await writeBypassValue(key, value);
 }
 
+/** Returns `true` if the tab has a valid, unexpired bypass targeting the same hostname as the given URL. */
 async function hasPendingBypass(
   tabId: number,
   targetUrl: string,
@@ -232,6 +237,7 @@ async function hasPendingBypass(
   return true;
 }
 
+/** Clears the pending bypass for a tab after its navigation has committed or errored. */
 async function clearSettledBypass(
   details:
     | chrome.webNavigation.WebNavigationTransitionCallbackDetails
@@ -262,6 +268,7 @@ async function clearSettledBypass(
   }
 }
 
+/** Parses a raw storage value into a `PendingBypass`, returning `null` if the value is malformed. */
 function parsePendingBypass(value: unknown): PendingBypass | null {
   if (!value || typeof value !== 'object') {
     return null;
@@ -277,20 +284,24 @@ function parsePendingBypass(value: unknown): PendingBypass | null {
   return { expiresAt, targetHostname };
 }
 
+/** Reads and parses the pending bypass record for a given tab from storage. */
 async function readPendingBypass(tabId: number): Promise<PendingBypass | null> {
   const key = getPendingBypassKey(tabId);
   const result = await readBypassValue(key);
   return parsePendingBypass(result);
 }
 
+/** Removes the pending bypass record for a given tab from storage. */
 async function clearPendingBypass(tabId: number): Promise<void> {
   await removeBypassValue(getPendingBypassKey(tabId));
 }
 
+/** Returns `true` if the navigation event targets a top-level frame of a real tab. */
 function isTopLevelNavigation(details: { frameId: number; tabId: number }): boolean {
   return details.frameId === 0 && details.tabId >= 0;
 }
 
+/** Navigates the given tab back in history, falling back to the safe new-tab URL if no history is available. */
 async function goBackOrFallback(tabId: number): Promise<void> {
   try {
     await chrome.tabs.goBack(tabId);
@@ -300,6 +311,7 @@ async function goBackOrFallback(tabId: number): Promise<void> {
   }
 }
 
+/** Reads a bypass value from session storage, falling back to local storage if session storage is unavailable. */
 async function readBypassValue(key: string): Promise<unknown> {
   if (chrome.storage.session) {
     try {
@@ -316,6 +328,7 @@ async function readBypassValue(key: string): Promise<unknown> {
   return result[key];
 }
 
+/** Writes a bypass value to session storage, falling back to local storage if session storage is unavailable. */
 async function writeBypassValue(key: string, value: PendingBypass): Promise<void> {
   if (chrome.storage.session) {
     try {
@@ -329,6 +342,7 @@ async function writeBypassValue(key: string, value: PendingBypass): Promise<void
   await chrome.storage.local.set({ [key]: value });
 }
 
+/** Removes a bypass value from both session and local storage. */
 async function removeBypassValue(key: string): Promise<void> {
   if (chrome.storage.session) {
     try {
@@ -341,6 +355,7 @@ async function removeBypassValue(key: string): Promise<void> {
   await chrome.storage.local.remove(key);
 }
 
+/** Extracts a human-readable message string from an unknown error value. */
 function getErrorMessage(error: unknown): string {
   return error instanceof Error && error.message.length > 0
     ? error.message
