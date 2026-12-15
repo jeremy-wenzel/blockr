@@ -19,13 +19,15 @@ blockr/
     │   ├── service-worker.ts      # MV3 service worker: navigation intercept + message bus
     │   └── policy-gateway.ts      # Re-exports rules API; adds findMatchingRule()
     ├── pages/
+    │   ├── activation-control.ts  # Shared popup and options controls
     │   ├── blocked.ts             # Entry point for blocked.html
     │   ├── confirm.ts             # Entry point for confirm.html
     │   ├── interstitial-page.ts   # Shared UI logic for blocked/confirm pages
     │   ├── options.ts             # Options page logic
     │   └── popup.ts               # Toolbar popup logic
     └── shared/
-        ├── rules.ts               # Core domain: rule CRUD, suspension, normalization
+        ├── activation.ts          # Device-local activation and expiry
+        ├── rules.ts               # Rule CRUD and normalization
         ├── messages.ts            # Runtime message type definitions
         └── interstitial.ts        # URL utilities shared by interstitial pages
 ```
@@ -43,9 +45,9 @@ A **block rule** targets a normalized hostname (e.g. `reddit.com`) and has one o
 
 Rules are persisted in `chrome.storage.sync`, so they roam across devices signed into the same browser profile.
 
-### Suspension
+### Global activation
 
-Blocking can be **suspended** for a configurable duration (5–60 minutes in 5-minute increments). While suspended, all navigations pass through regardless of matching rules. The suspension state lives in `chrome.storage.local`.
+The popup and options page let users turn blocking on or off on this device indefinitely or for 1 minute or 5–60 minutes in 5-minute increments. When the timer expires, blocking switches to the opposite state. The service worker also honors unexpired pauses saved by earlier versions.
 
 ### Hostname Normalization
 
@@ -63,7 +65,7 @@ service-worker.ts — chrome.webNavigation.onBeforeNavigate
          │
          ├─ Not a top-level frame?        → pass through
          ├─ Pending bypass for this tab?  → pass through (one-time)
-         ├─ Extension suspended?          → pass through
+         ├─ Blocking disabled?            → pass through
          │
          ▼
 policy-gateway.ts — findMatchingRule()
@@ -96,20 +98,17 @@ UI pages communicate with the service worker via `chrome.runtime.sendMessage`. T
 | `navigation/proceed` | confirm page | Records a one-time bypass, then navigates the tab to the original URL |
 | `navigation/go-back` | interstitial pages | Calls `chrome.tabs.goBack`, falling back to the new-tab page |
 | `navigation/open-options` | blocked page | Opens the options page in a new tab |
-| `suspension/get-state` | popup | Returns the current `SuspensionSnapshot` |
-| `suspension/set` | popup | Activates a suspension for N minutes |
-| `suspension/clear` | popup | Cancels any active suspension |
 
 ---
 
-## Data Layer (`src/shared/rules.ts`)
+## Data Layer
 
-All persistent data access is centralized in `rules.ts`. Both the service worker and the UI pages import from it directly — there is no secondary messaging layer for data reads.
+The UI reads rules through `rules.ts` and reads and writes device-local activation through `activation.ts`. The service worker uses the same storage helper on navigation.
 
 | Storage key | Area | Contents |
 |-------------|------|----------|
 | `rules` | `chrome.storage.sync` | `PersistedBlockRule[]` — roams across devices |
-| `suspension` | `chrome.storage.local` | `SuspensionState \| null` — device-local |
+| `suspension` | `chrome.storage.local` | `Activation` or a legacy suspension record |
 | `pending-bypass:<tabId>` | `chrome.storage.session` (or `local`) | `PendingBypass` — ephemeral, per-tab |
 
 **`policy-gateway.ts`** re-exports most of the `rules.ts` API and adds `findMatchingRule()`, providing the service worker with a clean single import boundary and shielding it from importing directly from `../shared/rules`.
@@ -124,8 +123,8 @@ Rules are stored sorted with longer (more specific) hostnames first. On read, th
 
 | Page | Entry file | Purpose |
 |------|-----------|---------|
-| `popup.html` | `src/pages/popup.ts` | Quick rule overview, toggle enable/disable, manage suspension, live countdown |
-| `options.html` | `src/pages/options.ts` | Full rule management: create, edit, delete, filter, search |
+| `popup.html` | `src/pages/popup.ts` | Quick rule overview, toggle enable/disable, control device-local blocking |
+| `options.html` | `src/pages/options.ts` | Control device-local blocking and manage rules: create, edit, delete, filter, search |
 | `blocked.html` | `src/pages/blocked.ts` | Shown when a hard-block rule triggers; offers Go back or Manage rules |
 | `confirm.html` | `src/pages/confirm.ts` | Shown when a confirm rule triggers; offers Go back or Proceed anyway |
 
@@ -143,7 +142,7 @@ Vite with `@crxjs/vite-plugin` handles bundling. The plugin reads `manifest.json
 
 | Permission | Purpose |
 |------------|---------|
-| `storage` | Read/write rules, suspension state, and bypass records |
+| `storage` | Read/write rules, activation state, and bypass records |
 | `webNavigation` | Intercept navigations before they commit |
 | `tabs` | Redirect tabs to interstitial pages and navigate back |
 | `host_permissions: http://* https://*` | Required to match navigations on all http/https sites |

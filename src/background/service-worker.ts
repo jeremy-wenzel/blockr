@@ -1,14 +1,8 @@
 import {
   normalizeNavigableUrl,
 } from '../shared/rules';
-import {
-  clearSuspension,
-  findMatchingRule,
-  getActiveSuspensionState,
-  getSuspensionSnapshot,
-  isSuspensionDurationMinutes,
-  setSuspensionMinutes,
-} from './policy-gateway';
+import { findMatchingRule } from './policy-gateway';
+import { readActivation } from '../shared/activation';
 import {
   RUNTIME_MESSAGE,
   type RuntimeMessage,
@@ -70,7 +64,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   return true;
 });
 
-/** Checks bypass, suspension, and rule match before redirecting a top-level navigation to an interstitial page. */
+/** Checks bypass, activation, and rule match before redirecting a top-level navigation to an interstitial page. */
 async function handleBeforeNavigate(
   details: chrome.webNavigation.WebNavigationBaseCallbackDetails,
 ): Promise<void> {
@@ -83,12 +77,7 @@ async function handleBeforeNavigate(
     return;
   }
 
-  const suspensionState = await getActiveSuspensionState();
-  if (suspensionState.suspendedUntil !== null) {
-    console.info('blockr navigation skipped while suspended', {
-      suspendedUntil: suspensionState.suspendedUntil,
-      tabId: details.tabId,
-    });
+  if (!(await readActivation()).enabled) {
     return;
   }
 
@@ -139,42 +128,6 @@ async function handleRuntimeMessage(
     case RUNTIME_MESSAGE.openOptions:
       await chrome.runtime.openOptionsPage();
       return { ok: true };
-
-    case RUNTIME_MESSAGE.getSuspensionState:
-      {
-        const suspensionSnapshot = await getSuspensionSnapshot();
-        return {
-          ok: true,
-          suspensionState: suspensionSnapshot.state,
-          suspensionSnapshot,
-        };
-      }
-
-    case RUNTIME_MESSAGE.setSuspension:
-      if (!isSuspensionDurationMinutes(message.durationMinutes)) {
-        return { ok: false, error: 'Choose a valid suspension duration.' };
-      }
-
-      await setSuspensionMinutes(message.durationMinutes);
-      {
-        const suspensionSnapshot = await getSuspensionSnapshot();
-        return {
-          ok: true,
-          suspensionState: suspensionSnapshot.state,
-          suspensionSnapshot,
-        };
-      }
-
-    case RUNTIME_MESSAGE.clearSuspension:
-      await clearSuspension();
-      {
-        const suspensionSnapshot = await getSuspensionSnapshot();
-        return {
-          ok: true,
-          suspensionState: suspensionSnapshot.state,
-          suspensionSnapshot,
-        };
-      }
 
     default:
       return { ok: false, error: 'Unknown runtime message.' };

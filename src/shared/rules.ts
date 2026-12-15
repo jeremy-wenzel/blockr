@@ -1,25 +1,8 @@
 export const RULE_TYPES = ['hard', 'confirm'] as const;
 export const RULE_LIST_FILTERS = ['all', 'hard', 'confirm'] as const;
-export const SUSPENSION_DURATION_OPTIONS_MINUTES = [
-  5,
-  10,
-  15,
-  20,
-  25,
-  30,
-  35,
-  40,
-  45,
-  50,
-  55,
-  60,
-] as const;
-export const DEFAULT_SUSPENSION_DURATION_MINUTES = 5;
 
 export type RuleType = (typeof RULE_TYPES)[number];
 export type RuleListFilter = (typeof RULE_LIST_FILTERS)[number];
-export type SuspensionDurationMinutes =
-  (typeof SUSPENSION_DURATION_OPTIONS_MINUTES)[number];
 
 type PersistedBlockRule = {
   id: string;
@@ -50,23 +33,8 @@ export type SaveRuleResult =
   | { ok: true; rule: BlockRule }
   | { ok: false; error: string };
 
-export type SuspensionState = {
-  suspendedAt: number | null;
-  suspendedUntil: number | null;
-  durationMinutes: SuspensionDurationMinutes;
-};
-
-export type SuspensionStatus = 'inactive' | 'active' | 'expired';
-
-export type SuspensionSnapshot = {
-  state: SuspensionState;
-  status: SuspensionStatus;
-  remainingMs: number;
-};
-
 export type StorageSchema = {
   rules: PersistedBlockRule[];
-  suspension: SuspensionState | null;
 };
 
 export type NormalizedNavigationTarget = {
@@ -74,19 +42,12 @@ export type NormalizedNavigationTarget = {
 };
 
 const RULES_KEY = 'rules';
-const SUSPENSION_KEY = 'suspension';
 const SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z\d+\-.]*:/u;
 const SUPPORTED_PROTOCOLS = new Set(['http:', 'https:']);
 const WWW_PREFIX = 'www.';
 const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/u;
 const HOSTNAME_SEARCH_PUNCTUATION_PATTERN = /^[.-]+$/u;
 const FALLBACK_TIMESTAMP = '1970-01-01T00:00:00.000Z';
-const MINUTE_MS = 60_000;
-export const EMPTY_SUSPENSION_STATE: SuspensionState = {
-  suspendedAt: null,
-  suspendedUntil: null,
-  durationMinutes: DEFAULT_SUSPENSION_DURATION_MINUTES,
-};
 
 /** Loads all rules from sync storage and returns a snapshot with computed counts and metadata. */
 export async function getRulesSnapshot(): Promise<RulesSnapshot> {
@@ -292,86 +253,6 @@ export async function setRuleEnabledRecord(
   return setRuleEnabled(ruleKey, enabled);
 }
 
-/** Reads the raw suspension state from local storage. */
-export async function getSuspensionState(): Promise<SuspensionState> {
-  const result = await chrome.storage.local.get(SUSPENSION_KEY);
-  return parseStoredSuspension(result[SUSPENSION_KEY]);
-}
-
-/** Returns the current suspension state enriched with computed status and remaining time. */
-export async function getSuspensionSnapshot(
-  now = Date.now(),
-): Promise<SuspensionSnapshot> {
-  return describeSuspensionState(await getSuspensionState(), now);
-}
-
-/** Returns the suspension state only when blocking is currently suspended. Clears any expired suspension as a side effect. */
-export async function getActiveSuspensionState(): Promise<SuspensionState> {
-  const snapshot = await getSuspensionSnapshot();
-  if (snapshot.status !== 'active') {
-    if (snapshot.status === 'expired') {
-      await clearSuspension();
-    }
-
-    return EMPTY_SUSPENSION_STATE;
-  }
-
-  return snapshot.state;
-}
-
-/** Activates a suspension for the specified duration in milliseconds. */
-export async function setSuspension(durationMs: number): Promise<SuspensionState> {
-  const suspendedAt = Date.now();
-  const safeDurationMs = Math.max(0, durationMs);
-  const state: SuspensionState = {
-    suspendedAt,
-    suspendedUntil: suspendedAt + safeDurationMs,
-    durationMinutes: coerceSuspensionDurationMinutes(
-      Math.ceil(safeDurationMs / MINUTE_MS),
-    ),
-  };
-
-  await chrome.storage.local.set({ [SUSPENSION_KEY]: state satisfies StorageSchema['suspension'] });
-
-  return state;
-}
-
-/** Activates a suspension for the specified duration in minutes. */
-export async function setSuspensionMinutes(
-  durationMinutes: SuspensionDurationMinutes,
-): Promise<SuspensionState> {
-  const normalizedDuration = normalizeSuspensionDurationMinutes(durationMinutes);
-  const suspendedAt = Date.now();
-  const state: SuspensionState = {
-    suspendedAt,
-    suspendedUntil: suspendedAt + normalizedDuration * MINUTE_MS,
-    durationMinutes: normalizedDuration,
-  };
-
-  await chrome.storage.local.set({ [SUSPENSION_KEY]: state satisfies StorageSchema['suspension'] });
-
-  return state;
-}
-
-/** Removes the active suspension from local storage, re-enabling all blocking rules. */
-export async function clearSuspension(): Promise<void> {
-  await chrome.storage.local.remove(SUSPENSION_KEY);
-}
-
-/** Returns `true` if blocking is currently suspended. Clears any expired suspension as a side effect. */
-export async function isSuspended(): Promise<boolean> {
-  const snapshot = await getSuspensionSnapshot();
-  if (snapshot.status !== 'active') {
-    if (snapshot.status === 'expired') {
-      await clearSuspension();
-    }
-
-    return false;
-  }
-
-  return true;
-}
-
 /** Counts the given rules by type, returning totals for each `RuleListFilter` category. */
 export function getRuleCounts(
   rules: readonly Pick<BlockRule, 'type'>[],
@@ -421,53 +302,6 @@ export function queryRules(
   return rules.filter(
     (rule) => matchesRuleFilter(rule, filter) && matchesRuleSearch(rule, search),
   );
-}
-
-/** Type guard: returns `true` if the value is one of the allowed suspension duration options. */
-export function isSuspensionDurationMinutes(
-  value: unknown,
-): value is SuspensionDurationMinutes {
-  return (
-    typeof value === 'number' &&
-    (SUSPENSION_DURATION_OPTIONS_MINUTES as readonly number[]).includes(value)
-  );
-}
-
-/** Coerces an unknown value to the closest valid `SuspensionDurationMinutes`, falling back to the default. */
-export function normalizeSuspensionDurationMinutes(
-  value: unknown,
-): SuspensionDurationMinutes {
-  return isSuspensionDurationMinutes(value)
-    ? value
-    : DEFAULT_SUSPENSION_DURATION_MINUTES;
-}
-
-/** Computes the current status and remaining milliseconds from a raw `SuspensionState`. */
-export function describeSuspensionState(
-  state: SuspensionState,
-  now = Date.now(),
-): SuspensionSnapshot {
-  if (state.suspendedAt === null || state.suspendedUntil === null) {
-    return {
-      state,
-      status: 'inactive',
-      remainingMs: 0,
-    };
-  }
-
-  if (state.suspendedUntil <= now) {
-    return {
-      state,
-      status: 'expired',
-      remainingMs: 0,
-    };
-  }
-
-  return {
-    state,
-    status: 'active',
-    remainingMs: state.suspendedUntil - now,
-  };
 }
 
 /** Returns `true` if the rule's hostname matches the given search string after normalization. */
@@ -669,36 +503,6 @@ function parseStoredRule(value: unknown): PersistedBlockRule | null {
   };
 }
 
-/** Parses raw suspension storage data into a `SuspensionState`, returning the empty state if the data is missing, malformed, or logically invalid. */
-function parseStoredSuspension(value: unknown): SuspensionState {
-  if (!value || typeof value !== 'object') {
-    return EMPTY_SUSPENSION_STATE;
-  }
-
-  const suspendedAt = readEpoch(Reflect.get(value, 'suspendedAt'));
-  const suspendedUntil = readEpoch(Reflect.get(value, 'suspendedUntil'));
-  const durationMinutes = deriveSuspensionDurationMinutes(
-    value,
-    suspendedAt,
-    suspendedUntil,
-  );
-
-  if (
-    suspendedAt === null ||
-    suspendedUntil === null ||
-    suspendedUntil <= suspendedAt ||
-    suspendedAt > Date.now() + 5_000
-  ) {
-    return EMPTY_SUSPENSION_STATE;
-  }
-
-  return {
-    suspendedAt,
-    suspendedUntil,
-    durationMinutes,
-  };
-}
-
 /** Adds the runtime `key` field to a `PersistedBlockRule`, producing a full `BlockRule`. */
 function hydrateRule(rule: PersistedBlockRule): BlockRule {
   return {
@@ -808,11 +612,6 @@ function readTimestamp(value: unknown): string {
   return typeof value === 'string' && value.length > 0 ? value : FALLBACK_TIMESTAMP;
 }
 
-/** Returns the value as a finite epoch number if valid, otherwise `null`. */
-function readEpoch(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) ? value : null;
-}
-
 /** Returns `true` if the hostname string is a valid IPv4 address. */
 function isIpv4Address(hostname: string): boolean {
   return IPV4_PATTERN.test(hostname);
@@ -895,36 +694,4 @@ function matchesHostnameLabelFragment(
   }
 
   return false;
-}
-
-/** Derives `durationMinutes` from the stored value if present, or computes it from the elapsed time between `suspendedAt` and `suspendedUntil`. */
-function deriveSuspensionDurationMinutes(
-  value: object,
-  suspendedAt: number | null,
-  suspendedUntil: number | null,
-): SuspensionDurationMinutes {
-  if (Reflect.has(value, 'durationMinutes')) {
-    return normalizeSuspensionDurationMinutes(
-      Reflect.get(value, 'durationMinutes'),
-    );
-  }
-
-  if (suspendedAt === null || suspendedUntil === null) {
-    return DEFAULT_SUSPENSION_DURATION_MINUTES;
-  }
-
-  return coerceSuspensionDurationMinutes(
-    Math.ceil((suspendedUntil - suspendedAt) / MINUTE_MS),
-  );
-}
-
-/** Rounds a raw minute count up to the nearest 5-minute interval and clamps it within the valid range. */
-function coerceSuspensionDurationMinutes(value: number): SuspensionDurationMinutes {
-  if (!Number.isFinite(value)) {
-    return DEFAULT_SUSPENSION_DURATION_MINUTES;
-  }
-
-  const roundedMinutes = Math.ceil(value / 5) * 5;
-  const clampedMinutes = Math.min(60, Math.max(5, roundedMinutes));
-  return normalizeSuspensionDurationMinutes(clampedMinutes);
 }

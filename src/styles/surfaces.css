@@ -594,20 +594,30 @@ select:focus {
   word-break: break-word;
 }
 
-.suspension-card {
+activation-control {
+  display: grid;
+  gap: 10px;
   padding: 18px;
   border: 1px solid #dbe3f4;
   border-radius: 18px;
   background: #f7f9ff;
 }
 
-.suspension-controls {
-  display: grid;
-  gap: 12px;
+activation-control fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0;
+  border: 0;
 }
 
-.suspension-controls__actions {
-  justify-content: flex-start;
+activation-control fieldset > * {
+  flex: 1 0 auto;
+  width: auto;
+}
+
+body:has(.surface--popup) {
+  min-width: 420px;
 }
 
 .sr-only {
@@ -670,4 +680,21 @@ select:focus {
   .choice-grid__options {
     grid-template-columns: 1fr;
   }
+}
+
+.surface--popup activation-control select {
+  flex-basis: 100%;
+}
+
+.surface--popup activation-control button {
+  flex: 1;
+}
+
+.surface--popup activation-control .title-row {
+  flex-direction: row;
+  align-items: center;
+}
+
+.surface--popup activation-control h2 {
+  font-size: 1rem;
 }

@@ -83,7 +83,7 @@ blockr/
 ├── src/
 │   ├── background/
 │   │   ├── service-worker.ts  # Main background worker; listens to webNavigation events
-│   │   └── policy-gateway.ts  # Helpers for rule matching and suspension checks
+│   │   └── policy-gateway.ts  # Helpers for rule matching
 │   │
 │   ├── pages/
 │   │   ├── popup.ts           # Extension popup UI (toolbar click)
@@ -145,9 +145,9 @@ blockr/
 ### Navigation Flow
 1. User navigates to a site
 2. `chrome.webNavigation.onBeforeNavigate` fires in the service worker
-3. Background checks if rules are suspended
-4. If suspended → allow navigation (normal)
-5. If not suspended, look up the target hostname in rules:
+3. The service worker evaluates the local activation deadline
+4. When disabled, allow navigation
+5. When enabled, look up the target hostname in rules:
    - **Hard Block rule found** → redirect to `blocked.html?url=...`
    - **Confirm rule found** → redirect to `confirm.html?url=...`
    - **No rule found** → allow navigation (normal)
@@ -158,7 +158,7 @@ blockr/
 
 ### Storage Schema
 - **`chrome.storage.sync`:** Rules persist here (cross-device sync)
-- **`chrome.storage.local`:** Suspension state (per-device, ephemeral)
+- **`chrome.storage.local`** stores activation on this device under the existing `suspension` key. Legacy suspensions are read as timed disables until the next setting replaces them.
 - **`chrome.storage.session`:** Temporary confirm-bypass tokens (cleared on navigation settle)
 
 ### Hostname Matching
@@ -220,3 +220,27 @@ After loading the unpacked extension:
 ## License
 
 Private project.
+
+## Global activation
+
+In the popup or options, choose a duration and click **Enable** or **Disable**.
+Indefinite settings stay in effect until changed. Timed settings switch to the
+opposite state at their deadline. Each click replaces the previous timer.
+The service worker checks the absolute deadline on every new navigation.
+Already open pages stay open. Individual rule switches continue to sync.
+
+For unpacked builds, keep Developer mode enabled and reload blockr on the browser’s extensions page after rebuilding.
+If the popup detects the older suspension-only worker, click **Reload blockr** in the
+popup. Reloading preserves saved settings and individual rules.
+
+### Activation checks
+
+Run `npm test` with Node 22.18+ for activation and legacy record tests.
+Run `npm run check` and load `dist` unpacked in Edge for these manual checks.
+
+1. Add enabled hard-block and confirm-before-visit rules for different hosts and a third disabled rule.
+2. Disable indefinitely from the popup. Verify options updates and all three hosts open. Restart Edge and repeat.
+3. Enable indefinitely from options. Reopen the popup and check the status. Verify the first host is blocked, the second prompts, and the third opens.
+4. Disable for one minute. Close the popup and reopen before expiry. Check the decreasing time in both views and verify blocking resumes at expiry.
+5. Enable for one minute. Exit Edge and restart after expiry. Verify blocking is disabled and all rule switches are unchanged.
+6. On a second synced device, verify rule edits arrive while global activation remains independent.

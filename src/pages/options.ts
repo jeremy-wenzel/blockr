@@ -1,3 +1,4 @@
+import './activation-control';
 import '../styles/surfaces.css';
 import {
   deleteRuleRecord,
@@ -60,6 +61,7 @@ async function renderOptionsPage(statusMessage?: StatusMessage): Promise<void> {
     app.innerHTML = `
       <section class="surface surface--options">
         <section class="card stack">
+          <activation-control></activation-control>
           <span class="badge">Unavailable</span>
           <h1>Rules</h1>
           <p class="muted">blockr couldn't load your rules right now.</p>
@@ -87,6 +89,7 @@ async function renderOptionsPage(statusMessage?: StatusMessage): Promise<void> {
           <h1>Keep the path obvious</h1>
           <p class="muted">Search fast, edit what changed, and disable sites without deleting them.</p>
         </div>
+        <activation-control></activation-control>
         <section class="summary-grid" aria-label="Rule summary">
           <article class="summary-item">
             <span class="summary-item__label">Total rules</span>
