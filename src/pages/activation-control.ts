@@ -11,6 +11,10 @@ class ActivationControl extends HTMLElement {
         <span class="badge" role="status">Loading</span>
       </div>
       <p class="muted"></p>
+      <div data-update hidden>
+        <p>An older version of blockr is still running. Reload to apply global settings.</p>
+        <button type="button" class="secondary">Reload blockr</button>
+      </div>
       <fieldset disabled>
         <select aria-label="Duration">
           <option value="">Indefinitely</option>
@@ -21,11 +25,27 @@ class ActivationControl extends HTMLElement {
       </fieldset>
       <p role="alert" class="status status--error" hidden></p>
     `;
-    this.querySelectorAll('button').forEach(button => {
+    this.querySelectorAll<HTMLButtonElement>('fieldset button').forEach(button => {
       button.onclick = () => void this.save(button.value === 'enable');
     });
+    this.querySelector<HTMLButtonElement>('[data-update] button')!.onclick = () => chrome.runtime.reload();
+    void this.checkWorkerVersion();
     chrome.storage.onChanged.addListener(this.onChange);
     void this.refresh();
+  }
+
+  // An unpacked extension can load new UI files while its old worker still
+  // interprets the same storage key as a timer-only suspension.
+  private async checkWorkerVersion(): Promise<void> {
+    try {
+      const response = await chrome.runtime.sendMessage({ type: 'suspension/get-state' });
+      if (response?.ok && response.suspensionSnapshot) {
+        this.querySelector<HTMLElement>('[data-update]')!.hidden = false;
+        this.querySelector('.badge')!.textContent = 'Reload required';
+      }
+    } catch {
+      // A missing reply alone doesn't identify a legacy worker.
+    }
   }
 
   disconnectedCallback(): void {
@@ -78,7 +98,8 @@ class ActivationControl extends HTMLElement {
     const now = Date.now();
     const { enabled, expiresAt } = evaluateActivation(state, now);
     const badge = this.querySelector('.badge')!;
-    badge.textContent = enabled ? 'Enabled' : 'Disabled';
+    const needsReload = !this.querySelector<HTMLElement>('[data-update]')!.hidden;
+    badge.textContent = needsReload ? 'Reload required' : enabled ? 'Enabled' : 'Disabled';
     badge.classList.toggle('badge--warning', !enabled);
     const info = this.querySelector('p')!;
     if (expiresAt === null) {

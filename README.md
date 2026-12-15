@@ -229,6 +229,10 @@ opposite state at their deadline. Each click replaces the previous timer.
 The service worker checks the absolute deadline on every new navigation.
 Already open pages stay open. Individual rule switches continue to sync.
 
+For unpacked builds, keep Developer mode enabled and reload blockr on the browser’s extensions page after rebuilding.
+If the popup detects the older suspension-only worker, click **Reload blockr** in the
+popup. Reloading preserves saved settings and individual rules.
+
 ### Activation checks
 
 Run `npm test` with Node 22.18+ for activation and legacy record tests.
