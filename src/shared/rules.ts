@@ -49,6 +49,7 @@ const IPV4_PATTERN = /^(?:\d{1,3}\.){3}\d{1,3}$/u;
 const HOSTNAME_SEARCH_PUNCTUATION_PATTERN = /^[.-]+$/u;
 const FALLBACK_TIMESTAMP = '1970-01-01T00:00:00.000Z';
 
+/** Loads all rules from sync storage and returns a snapshot with computed counts and metadata. */
 export async function getRulesSnapshot(): Promise<RulesSnapshot> {
   const result = await chrome.storage.sync.get(RULES_KEY);
   const rawRules = result[RULES_KEY];
@@ -67,11 +68,13 @@ export async function getRulesSnapshot(): Promise<RulesSnapshot> {
   };
 }
 
+/** Returns the raw list of hydrated block rules from sync storage. */
 export async function getRules(): Promise<BlockRule[]> {
   const result = await chrome.storage.sync.get(RULES_KEY);
   return parseStoredRules(result[RULES_KEY]);
 }
 
+/** Validates and persists a new block rule to sync storage. Returns an error if the input is invalid or the hostname already has a rule. */
 export async function saveRule(input: {
   site: string;
   type: RuleType;
@@ -116,6 +119,7 @@ export async function saveRule(input: {
   };
 }
 
+/** Removes a block rule from sync storage by its normalized rule key. */
 export async function deleteRule(ruleKey: string): Promise<void> {
   const normalizedRuleId = normalizeRuleKey(ruleKey);
   if (!normalizedRuleId) {
@@ -131,6 +135,7 @@ export async function deleteRule(ruleKey: string): Promise<void> {
   await chrome.storage.sync.set({ [RULES_KEY]: nextRules satisfies StorageSchema['rules'] });
 }
 
+/** Alias for `saveRule`. Provides a stable identifier used by the options page. */
 export async function saveRuleRecord(input: {
   site: string;
   type: RuleType;
@@ -139,10 +144,12 @@ export async function saveRuleRecord(input: {
   return saveRule(input);
 }
 
+/** Alias for `deleteRule`. Provides a stable identifier used by the options page. */
 export async function deleteRuleRecord(ruleKey: string): Promise<void> {
   await deleteRule(ruleKey);
 }
 
+/** Validates and updates an existing block rule's hostname and type in sync storage. */
 export async function updateRule(input: {
   ruleKey: string;
   site: string;
@@ -197,6 +204,7 @@ export async function updateRule(input: {
   };
 }
 
+/** Alias for `updateRule`. Provides a stable identifier used by the options page. */
 export async function updateRuleRecord(input: {
   ruleKey: string;
   site: string;
@@ -205,6 +213,7 @@ export async function updateRuleRecord(input: {
   return updateRule(input);
 }
 
+/** Toggles the enabled/disabled state of an existing rule and persists the change to sync storage. */
 export async function setRuleEnabled(ruleKey: string, enabled: boolean): Promise<BlockRule | null> {
   const normalizedRuleId = normalizeRuleKey(ruleKey);
   if (!normalizedRuleId) {
@@ -236,6 +245,7 @@ export async function setRuleEnabled(ruleKey: string, enabled: boolean): Promise
   return hydrateRule(nextRule);
 }
 
+/** Alias for `setRuleEnabled`. Provides a stable identifier used by the popup and options page. */
 export async function setRuleEnabledRecord(
   ruleKey: string,
   enabled: boolean,
@@ -243,6 +253,7 @@ export async function setRuleEnabledRecord(
   return setRuleEnabled(ruleKey, enabled);
 }
 
+/** Counts the given rules by type, returning totals for each `RuleListFilter` category. */
 export function getRuleCounts(
   rules: readonly Pick<BlockRule, 'type'>[],
 ): RuleCounts {
@@ -264,10 +275,12 @@ export function getRuleCounts(
   return counts;
 }
 
+/** Type guard: returns `true` if the value is a valid `RuleListFilter` string. */
 export function isRuleListFilter(value: unknown): value is RuleListFilter {
   return typeof value === 'string' && (RULE_LIST_FILTERS as readonly string[]).includes(value);
 }
 
+/** Returns `true` if the rule's type matches the given filter, or the filter is `'all'`. */
 export function matchesRuleFilter(
   rule: Pick<BlockRule, 'type'>,
   filter: RuleListFilter,
@@ -275,6 +288,7 @@ export function matchesRuleFilter(
   return filter === 'all' || rule.type === filter;
 }
 
+/** Filters and searches a list of rules by type filter and/or hostname search string. */
 export function queryRules(
   rules: readonly BlockRule[],
   options: {
@@ -290,6 +304,7 @@ export function queryRules(
   );
 }
 
+/** Returns `true` if the rule's hostname matches the given search string after normalization. */
 export function matchesRuleSearch(
   rule: Pick<BlockRule, 'hostname'>,
   search: string,
@@ -310,10 +325,12 @@ export function matchesRuleSearch(
   );
 }
 
+/** Type guard: returns `true` if the value is a valid `RuleType` string. */
 export function isRuleType(value: unknown): value is RuleType {
   return typeof value === 'string' && (RULE_TYPES as readonly string[]).includes(value);
 }
 
+/** Parses a URL or bare domain string and returns a canonical hostname for use as a rule target, or `null` if invalid. */
 export function normalizeRuleInput(input: string): string | null {
   const parsed = parseUrlLikeInput(input);
   if (!parsed) {
@@ -323,10 +340,12 @@ export function normalizeRuleInput(input: string): string | null {
   return normalizeHostname(parsed.hostname);
 }
 
+/** Public alias for `normalizeRuleSearchInput`. */
 export function normalizeRuleSearchQuery(input: string): string | null {
   return normalizeRuleSearchInput(input);
 }
 
+/** Normalizes arbitrary URL-like or hostname-like text into a search-friendly hostname fragment, or `null` if the input is empty or invalid. */
 export function normalizeRuleSearchInput(input: string): string | null {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -362,6 +381,7 @@ export function normalizeRuleSearchInput(input: string): string | null {
   return normalized.length > 0 ? normalized : null;
 }
 
+/** Extracts and normalizes the hostname from a fully navigable URL string. */
 export function normalizeNavigableUrl(
   targetUrl: string,
 ): NormalizedNavigationTarget | null {
@@ -378,6 +398,7 @@ export function normalizeNavigableUrl(
   return { hostname };
 }
 
+/** Returns `true` if `candidateHostname` matches `ruleHostname` exactly, or is a subdomain of it. */
 export function matchRuleTarget(
   ruleHostname: string,
   candidateHostname: string,
@@ -393,6 +414,7 @@ export function matchRuleTarget(
   return candidateHostname.endsWith(`.${ruleHostname}`);
 }
 
+/** Sort comparator for persisted rules: longer (more specific) hostnames sort first; ties broken alphabetically. */
 export function compareRulesByPrecedence(
   left: Pick<PersistedBlockRule, 'hostname'>,
   right: Pick<PersistedBlockRule, 'hostname'>,
@@ -400,10 +422,12 @@ export function compareRulesByPrecedence(
   return right.hostname.length - left.hostname.length || left.hostname.localeCompare(right.hostname);
 }
 
+/** Returns a human-readable label for a given rule type. */
 export function formatRuleType(type: RuleType): string {
   return type === 'hard' ? 'Hard block' : 'Confirm first';
 }
 
+/** Formats a rule's `createdAt` ISO timestamp as a locale-aware date string. */
 export function formatRuleDate(createdAt: string | null): string {
   if (!createdAt) {
     return 'Saved earlier';
@@ -421,6 +445,7 @@ export function formatRuleDate(createdAt: string | null): string {
   }).format(parsedDate);
 }
 
+/** Parses and deduplicates a raw storage value into an array of hydrated `BlockRule`s, discarding malformed entries. */
 function parseStoredRules(value: unknown): BlockRule[] {
   if (!Array.isArray(value)) {
     return [];
@@ -440,6 +465,7 @@ function parseStoredRules(value: unknown): BlockRule[] {
     .map(hydrateRule);
 }
 
+/** Attempts to parse a single candidate value from storage into a `PersistedBlockRule`, returning `null` if required fields are missing or invalid. */
 function parseStoredRule(value: unknown): PersistedBlockRule | null {
   if (!value || typeof value !== 'object') {
     return null;
@@ -477,6 +503,7 @@ function parseStoredRule(value: unknown): PersistedBlockRule | null {
   };
 }
 
+/** Adds the runtime `key` field to a `PersistedBlockRule`, producing a full `BlockRule`. */
 function hydrateRule(rule: PersistedBlockRule): BlockRule {
   return {
     ...rule,
@@ -484,6 +511,7 @@ function hydrateRule(rule: PersistedBlockRule): BlockRule {
   };
 }
 
+/** Strips the runtime `key` field from a `BlockRule`, returning the storable `PersistedBlockRule` shape. */
 function toPersistedRule(
   rule: Pick<BlockRule, 'id' | 'hostname' | 'type' | 'enabled' | 'createdAt' | 'updatedAt'>,
 ): PersistedBlockRule {
@@ -497,6 +525,7 @@ function toPersistedRule(
   };
 }
 
+/** Sort comparator for display order: newest rules sort first by `createdAt`; ties broken alphabetically by hostname. */
 function compareRulesForDisplay(left: BlockRule, right: BlockRule): number {
   const leftTime = Date.parse(left.createdAt);
   const rightTime = Date.parse(right.createdAt);
@@ -516,6 +545,7 @@ function compareRulesForDisplay(left: BlockRule, right: BlockRule): number {
   return left.hostname.localeCompare(right.hostname);
 }
 
+/** Strips the optional `id:` prefix from a rule key string and normalizes it to a canonical hostname. */
 function normalizeRuleKey(ruleKey: string): string | null {
   const trimmed = ruleKey.trim();
   if (!trimmed) {
@@ -526,6 +556,7 @@ function normalizeRuleKey(ruleKey: string): string | null {
   return normalizeRuleInput(withoutPrefix);
 }
 
+/** Lowercases a hostname, removes the `www.` prefix, and trims trailing dots. */
 function normalizeHostname(hostname: string): string | null {
   let normalized = hostname.trim().toLowerCase();
 
@@ -540,6 +571,7 @@ function normalizeHostname(hostname: string): string | null {
   return normalized.length > 0 ? normalized : null;
 }
 
+/** Attempts to parse a string as an http or https URL, prepending `https://` if no scheme is present. Returns `null` for unsupported schemes or malformed inputs. */
 function parseUrlLikeInput(input: string): URL | null {
   const trimmed = input.trim();
   if (!trimmed) {
@@ -560,26 +592,32 @@ function parseUrlLikeInput(input: string): URL | null {
   }
 }
 
+/** Returns the value as a `RuleType` if valid, otherwise `null`. */
 function readRuleType(value: unknown): RuleType | null {
   return isRuleType(value) ? value : null;
 }
 
+/** Returns the value as a `string` if it is one, otherwise `null`. */
 function readString(value: unknown): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+/** Returns the value as a `boolean` if it is one, otherwise `null`. */
 function readBoolean(value: unknown): boolean | null {
   return typeof value === 'boolean' ? value : null;
 }
 
+/** Returns the string if non-empty, otherwise a safe fallback ISO timestamp. */
 function readTimestamp(value: unknown): string {
   return typeof value === 'string' && value.length > 0 ? value : FALLBACK_TIMESTAMP;
 }
 
+/** Returns `true` if the hostname string is a valid IPv4 address. */
 function isIpv4Address(hostname: string): boolean {
   return IPV4_PATTERN.test(hostname);
 }
 
+/** Checks whether a hostname matches a normalized search query using label-by-label substring matching. */
 function matchesHostnameSearch(hostname: string, normalizedSearch: string): boolean {
   if (HOSTNAME_SEARCH_PUNCTUATION_PATTERN.test(normalizedSearch)) {
     return hostname.includes(normalizedSearch);
@@ -617,6 +655,7 @@ function matchesHostnameSearch(hostname: string, normalizedSearch: string): bool
   return false;
 }
 
+/** Checks whether a single hostname label contains a query label, with support for hyphen-segmented matching. */
 function matchesHostnameLabelFragment(
   hostnameLabel: string,
   queryLabel: string,

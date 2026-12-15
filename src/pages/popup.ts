@@ -34,12 +34,14 @@ let syncListenerAttached = false;
 
 void initPopup();
 
+/** Renders the loading state, fetches initial data, and attaches the storage sync listener. */
 async function initPopup(): Promise<void> {
   renderLoadingState();
   await refreshPopup();
   ensureRealtimeSync();
 }
 
+/** Renders the loading skeleton while rule data is being fetched. */
 function renderLoadingState(): void {
   app.innerHTML = `
     <section class="surface surface--popup">
@@ -52,6 +54,7 @@ function renderLoadingState(): void {
   `;
 }
 
+/** Renders the error state when rule data cannot be loaded. */
 function renderFailureState(): void {
   app.innerHTML = `
     <section class="surface surface--popup">
@@ -72,6 +75,7 @@ function renderFailureState(): void {
   });
 }
 
+/** Fetches fresh rules, then re-renders the popup UI. */
 async function refreshPopup(messages: PopupMessages = {}): Promise<void> {
   let snapshot: RulesSnapshot;
 
@@ -164,6 +168,7 @@ async function refreshPopup(messages: PopupMessages = {}): Promise<void> {
   bindPopupEvents();
 }
 
+/** Attaches event listeners to the rendered popup. */
 function bindPopupEvents(): void {
   const addRuleButton = document.querySelector<HTMLButtonElement>('#add-rule');
   const openOptionsButton = document.querySelector<HTMLButtonElement>('#open-options');
@@ -222,6 +227,7 @@ function bindPopupEvents(): void {
 
 }
 
+/** Handles a rule toggle change in the quick rule list, updating the rule's enabled state. */
 async function handleRuleToggle(ruleKey: string, enabled: boolean): Promise<void> {
   if (state.togglingRuleKey) {
     return;
@@ -242,6 +248,7 @@ async function handleRuleToggle(ruleKey: string, enabled: boolean): Promise<void
   });
 }
 
+/** Attaches the storage change listener and unload cleanup handler exactly once. */
 function ensureRealtimeSync(): void {
   if (syncListenerAttached) {
     return;
@@ -252,6 +259,7 @@ function ensureRealtimeSync(): void {
   syncListenerAttached = true;
 }
 
+/** Removes the storage change listener when the popup unloads. */
 function cleanupPopup(): void {
 
   if (!syncListenerAttached) {
@@ -262,6 +270,7 @@ function cleanupPopup(): void {
   syncListenerAttached = false;
 }
 
+/** Reacts to changes in synced rules by refreshing the popup. */
 function handleStorageChange(
   changes: Record<string, chrome.storage.StorageChange>,
   areaName: string,
@@ -271,16 +280,19 @@ function handleStorageChange(
   }
 }
 
+/** Opens the options page at the `#add-rule` anchor in a new tab, then closes the popup. */
 async function openAddRule(): Promise<void> {
   await chrome.tabs.create({ url: chrome.runtime.getURL('options.html#add-rule') });
   window.close();
 }
 
+/** Opens the options page, then closes the popup. */
 async function openOptions(): Promise<void> {
   await chrome.runtime.openOptionsPage();
   window.close();
 }
 
+/** Renders the compact quick-access rule list, including empty and no-results states. */
 function renderQuickRuleList(allRules: BlockRule[], visibleRules: BlockRule[]): string {
   if (!allRules.length) {
     return '';
@@ -327,6 +339,7 @@ function renderQuickRuleList(allRules: BlockRule[], visibleRules: BlockRule[]): 
     .join('');
 }
 
+/** Updates the quick rule list and results copy in place without a full re-render. */
 function renderQuickRuleResults(): void {
   const snapshot = state.snapshot;
   const ruleList = document.querySelector<HTMLDivElement>('#popup-rule-list');
@@ -341,6 +354,7 @@ function renderQuickRuleResults(): void {
   resultsCopy.textContent = buildQuickResultsCopy(snapshot.totalCount, visibleRules.length);
 }
 
+/** Builds the results count text for the quick rule list. */
 function buildQuickResultsCopy(totalRules: number, visibleRules: number): string {
   if (!totalRules) {
     return 'Save a rule to start managing it here.';
@@ -353,6 +367,7 @@ function buildQuickResultsCopy(totalRules: number, visibleRules: number): string
   return `Showing ${visibleRules} of ${totalRules} ${totalRules === 1 ? 'rule' : 'rules'}.`;
 }
 
+/** Escapes HTML special characters in a string to prevent injection. */
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -362,6 +377,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+/** Returns the `#app` element or throws if it is missing from the DOM. */
 function requireAppRoot(): HTMLDivElement {
   const root = document.querySelector<HTMLDivElement>('#app');
   if (!root) {

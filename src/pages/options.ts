@@ -42,6 +42,7 @@ const state = {
 
 void initOptionsPage();
 
+/** Initializes the options page, renders the initial view, and attaches the hash-change listener. */
 async function initOptionsPage(): Promise<void> {
   await renderOptionsPage();
   focusRuleFormIfRequested();
@@ -50,6 +51,7 @@ async function initOptionsPage(): Promise<void> {
   });
 }
 
+/** Fetches the latest rules snapshot and re-renders the full options UI, optionally showing a status message. */
 async function renderOptionsPage(statusMessage?: StatusMessage): Promise<void> {
   let snapshot: RulesSnapshot;
 
@@ -210,6 +212,7 @@ async function renderOptionsPage(statusMessage?: StatusMessage): Promise<void> {
   bindOptionsEvents();
 }
 
+/** Attaches all event listeners to the rendered options form, filter controls, and rule list. */
 function bindOptionsEvents(): void {
   const form = document.querySelector<HTMLFormElement>('#rule-form');
   const ruleList = document.querySelector<HTMLDivElement>('#rule-list');
@@ -312,6 +315,7 @@ function bindOptionsEvents(): void {
   });
 }
 
+/** Updates the rule list, results count copy, and filter button states based on current filter and search state. */
 function renderRuleResults(): void {
   const snapshot = state.snapshot;
   const ruleList = document.querySelector<HTMLDivElement>('#rule-list');
@@ -347,6 +351,7 @@ function renderRuleResults(): void {
   }
 }
 
+/** Handles the add/edit rule form submission, saving a new rule or updating an existing one. */
 async function handleRuleSubmit(): Promise<void> {
   if (state.saving) {
     return;
@@ -393,6 +398,7 @@ async function handleRuleSubmit(): Promise<void> {
   }
 }
 
+/** Handles a delete action for a rule by key, removing it and re-rendering the page. */
 async function handleRuleDelete(ruleKey: string): Promise<void> {
   if (state.deletingKey || state.togglingKey) {
     return;
@@ -410,6 +416,7 @@ async function handleRuleDelete(ruleKey: string): Promise<void> {
   await renderOptionsPage({ tone: 'success', text: 'Rule removed.' });
 }
 
+/** Handles a toggle action for a rule's enabled state and re-renders the page. */
 async function handleRuleToggle(ruleKey: string, enabled: boolean): Promise<void> {
   if (state.deletingKey || state.togglingKey) {
     return;
@@ -429,6 +436,7 @@ async function handleRuleToggle(ruleKey: string, enabled: boolean): Promise<void
   });
 }
 
+/** Restores the site and type inputs after a re-render during a save operation. */
 function restoreFormValues(site: string, type: RuleType): void {
   const siteInput = document.querySelector<HTMLInputElement>('#site-input');
   const typeInput = document.querySelector<HTMLInputElement>(`input[name="rule-type"][value="${type}"]`);
@@ -442,6 +450,7 @@ function restoreFormValues(site: string, type: RuleType): void {
   }
 }
 
+/** Focuses and selects the site input when the URL hash is `#add-rule` or when forced. */
 function focusRuleFormIfRequested(force = false): void {
   const siteInput = document.querySelector<HTMLInputElement>('#site-input');
   if (!siteInput) {
@@ -454,12 +463,14 @@ function focusRuleFormIfRequested(force = false): void {
   }
 }
 
+/** Returns the rules filtered to the currently active type filter. */
 function filterRules(rules: BlockRule[]): BlockRule[] {
   return queryRules(rules, {
     filter: state.filter,
   });
 }
 
+/** Builds the HTML markup for the rule list, including empty and no-results states. */
 function renderRuleListMarkup(allRules: BlockRule[], visibleRules: BlockRule[]): string {
   if (!allRules.length) {
     return `
@@ -530,6 +541,7 @@ function renderRuleListMarkup(allRules: BlockRule[], visibleRules: BlockRule[]):
     .join('');
 }
 
+/** Builds the results count text shown below the rule list. */
 function buildResultsCopy(
   totalRules: number,
   filteredRules: number,
@@ -568,6 +580,7 @@ function buildResultsCopy(
   return `Showing ${visibleRules} of ${filteredRules} ${getFilteredRuleCopy(filteredRules)}${queryCopy}.`;
 }
 
+/** Builds the accessible live-region announcement for rule list results. */
 function buildResultsAnnouncement(
   totalRules: number,
   filteredRules: number,
@@ -608,6 +621,7 @@ function buildResultsAnnouncement(
   return `Showing ${visibleRules} of ${totalRules} ${totalRules === 1 ? 'rule' : 'rules'}${queryCopy}.`;
 }
 
+/** Renders a single filter chip button with its active state. */
 function renderFilterButton(value: RuleFilter, label: string): string {
   const isActive = state.filter === value;
   return `
@@ -622,6 +636,7 @@ function renderFilterButton(value: RuleFilter, label: string): string {
   `;
 }
 
+/** Renders a single behavior radio card for the rule form. */
 function renderBehaviorChoice(
   value: RuleType,
   title: string,
@@ -641,6 +656,7 @@ function renderBehaviorChoice(
   `;
 }
 
+/** Renders the empty-state markup when no rules match the current filter and search. */
 function renderNoResultsState(): string {
   const rawQuery = state.query.trim();
   const normalizedQuery = normalizeRuleSearchInput(state.query) ?? rawQuery.toLowerCase();
@@ -684,6 +700,7 @@ function renderNoResultsState(): string {
   `;
 }
 
+/** Returns a formatted copy fragment describing the current search query. */
 function getNormalizedQueryCopy(): string {
   const rawQuery = state.query.trim();
   if (!rawQuery) {
@@ -694,6 +711,7 @@ function getNormalizedQueryCopy(): string {
   return ` for "${normalizedQuery}"`;
 }
 
+/** Returns the singular or plural label for the currently active rule type filter. */
 function getFilteredRuleCopy(count: number): string {
   if (state.filter === 'hard') {
     return count === 1 ? 'hard-block rule' : 'hard-block rules';
@@ -702,10 +720,12 @@ function getFilteredRuleCopy(count: number): string {
   return count === 1 ? 'confirm-first rule' : 'confirm-first rules';
 }
 
+/** Type guard: returns `true` if the value is a valid `RuleFilter` string. */
 function isRuleFilter(value: string | undefined): value is RuleFilter {
   return FILTER_OPTIONS.some((option) => option.value === value);
 }
 
+/** Escapes HTML special characters in a string to prevent injection. */
 function escapeHtml(value: string): string {
   return value
     .replaceAll('&', '&amp;')
@@ -715,6 +735,7 @@ function escapeHtml(value: string): string {
     .replaceAll("'", '&#39;');
 }
 
+/** Returns the `#app` element or throws if it is missing from the DOM. */
 function requireAppRoot(): HTMLDivElement {
   const root = document.querySelector<HTMLDivElement>('#app');
   if (!root) {
