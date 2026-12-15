@@ -98,14 +98,12 @@ UI pages communicate with the service worker via `chrome.runtime.sendMessage`. T
 | `navigation/proceed` | confirm page | Records a one-time bypass, then navigates the tab to the original URL |
 | `navigation/go-back` | interstitial pages | Calls `chrome.tabs.goBack`, falling back to the new-tab page |
 | `navigation/open-options` | blocked page | Opens the options page in a new tab |
-| `activation/get` | popup, options | Returns the effective activation state |
-| `activation/set` | popup, options | Sets blocking on or off with an optional duration |
 
 ---
 
 ## Data Layer
 
-The UI reads rules through `rules.ts` and sends activation requests to the service worker, which manages device-local activation.
+The UI reads rules through `rules.ts` and reads and writes device-local activation through `activation.ts`. The service worker uses the same storage helper on navigation.
 
 | Storage key | Area | Contents |
 |-------------|------|----------|

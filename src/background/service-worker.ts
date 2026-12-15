@@ -2,7 +2,7 @@ import {
   normalizeNavigableUrl,
 } from '../shared/rules';
 import { findMatchingRule } from './policy-gateway';
-import { ACTIVATION_KEY, evaluateActivation, createActivation } from '../shared/activation';
+import { readActivation } from '../shared/activation';
 import {
   RUNTIME_MESSAGE,
   type RuntimeMessage,
@@ -129,26 +129,9 @@ async function handleRuntimeMessage(
       await chrome.runtime.openOptionsPage();
       return { ok: true };
 
-    case RUNTIME_MESSAGE.getActivation:
-      return { ok: true, activation: await readActivation() };
-
-    case RUNTIME_MESSAGE.setActivation: {
-      const activation = createActivation(message.enabled, message.durationMinutes);
-      if (!activation) {
-        return { ok: false, error: 'Invalid activation settings.' };
-      }
-      await chrome.storage.local.set({ [ACTIVATION_KEY]: activation });
-      return { ok: true, activation };
-    }
-
     default:
       return { ok: false, error: 'Unknown runtime message.' };
   }
-}
-
-async function readActivation() {
-  const stored = await chrome.storage.local.get(ACTIVATION_KEY);
-  return evaluateActivation(stored[ACTIVATION_KEY]);
 }
 
 type PendingBypass = {

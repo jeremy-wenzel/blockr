@@ -1,5 +1,4 @@
-import { ACTIVATION_KEY, DURATIONS, evaluateActivation, type Activation } from '../shared/activation';
-import { RUNTIME_MESSAGE, type RuntimeMessage, type RuntimeResponse } from '../shared/messages';
+import { ACTIVATION_KEY, DURATIONS, evaluateActivation, readActivation, saveActivation, type Activation } from '../shared/activation';
 
 class ActivationControl extends HTMLElement {
   private timer?: number;
@@ -8,7 +7,7 @@ class ActivationControl extends HTMLElement {
   connectedCallback(): void {
     this.innerHTML = `
       <div class="title-row">
-        <h2>Blocking on this device</h2>
+        <h2>Global rule enforcement</h2>
         <span class="badge" role="status">Loading</span>
       </div>
       <p class="muted"></p>
@@ -46,12 +45,9 @@ class ActivationControl extends HTMLElement {
     error.hidden = true;
     try {
       const duration = this.querySelector('select')!.value;
-      const response: RuntimeResponse = await chrome.runtime.sendMessage({
-        type: RUNTIME_MESSAGE.setActivation,
-        enabled,
-        durationMinutes: duration ? Number(duration) : null,
-      } satisfies RuntimeMessage);
-      if (!response.ok) throw new Error(response.error);
+      const revision = ++this.revision;
+      const activation = await saveActivation(enabled, duration ? Number(duration) : null);
+      if (revision === this.revision) this.display(activation);
     } catch {
       error.textContent = 'Could not save blocking settings. Try again.';
       error.hidden = false;
@@ -63,19 +59,17 @@ class ActivationControl extends HTMLElement {
   private async refresh(): Promise<void> {
     const revision = ++this.revision;
     try {
-      const response: RuntimeResponse = await chrome.runtime.sendMessage({
-        type: RUNTIME_MESSAGE.getActivation,
-      } satisfies RuntimeMessage);
-      if (!response.ok || !response.activation) throw new Error('Missing activation');
+      const activation = await readActivation();
       if (revision !== this.revision) return;
-      this.display(response.activation);
-      this.querySelector('fieldset')!.disabled = false;
-    } catch {
+      this.display(activation);
+    } catch (error) {
       if (revision !== this.revision) return;
+      console.error('Could not read global rule settings.', error);
       window.clearTimeout(this.timer);
-      this.querySelector('.badge')!.textContent = 'Unavailable';
-      this.querySelector('p')!.textContent = 'Reopen this page to retry.';
-      this.querySelector('fieldset')!.disabled = true;
+      this.querySelector('.badge')!.textContent = 'Unknown';
+      this.querySelector('p')!.textContent = 'Could not read the current setting. Choose Enable or Disable to set it.';
+    } finally {
+      if (revision === this.revision) this.querySelector('fieldset')!.disabled = false;
     }
   }
 
@@ -88,7 +82,7 @@ class ActivationControl extends HTMLElement {
     badge.classList.toggle('badge--warning', !enabled);
     const info = this.querySelector('p')!;
     if (expiresAt === null) {
-      info.textContent = 'Indefinitely · Rule settings stay unchanged.';
+      info.textContent = 'Indefinitely on this device · Rule settings stay unchanged.';
       return;
     }
     const seconds = Math.ceil((expiresAt - now) / 1000);

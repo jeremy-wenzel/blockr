@@ -59,6 +59,7 @@ function renderFailureState(): void {
   app.innerHTML = `
     <section class="surface surface--popup">
       <section class="card stack">
+        <activation-control></activation-control>
         <span class="badge">Unavailable</span>
         <h1>blockr</h1>
         <p class="muted">We couldn't load your rules right now. Open the options page to try again.</p>

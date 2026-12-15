@@ -40,3 +40,15 @@ export function evaluateActivation(record: unknown, now = Date.now()): Activatio
   }
   return fallback;
 }
+
+export async function readActivation(): Promise<Activation> {
+  const stored = await chrome.storage.local.get(ACTIVATION_KEY);
+  return evaluateActivation(stored[ACTIVATION_KEY]);
+}
+
+export async function saveActivation(enabled: boolean, minutes: number | null): Promise<Activation> {
+  const activation = createActivation(enabled, minutes);
+  if (!activation) throw new Error('Invalid activation settings.');
+  await chrome.storage.local.set({ [ACTIVATION_KEY]: activation });
+  return activation;
+}

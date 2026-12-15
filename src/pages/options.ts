@@ -61,6 +61,7 @@ async function renderOptionsPage(statusMessage?: StatusMessage): Promise<void> {
     app.innerHTML = `
       <section class="surface surface--options">
         <section class="card stack">
+          <activation-control></activation-control>
           <span class="badge">Unavailable</span>
           <h1>Rules</h1>
           <p class="muted">blockr couldn't load your rules right now.</p>
